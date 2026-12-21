@@ -1,0 +1,8 @@
+#!/bin/sh
+# Mismos checks que CI antes de cada push. Saltar en emergencias: git push --no-verify
+set -e
+echo "pre-push: typecheck, lint y tests…"
+npm run -s typecheck
+npm run -s lint
+npx vitest run --reporter=dot > /dev/null || { echo "pre-push: tests en rojo, push cancelado"; exit 1; }
+echo "pre-push: ok"

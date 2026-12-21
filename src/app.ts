@@ -1,0 +1,31 @@
+import cors from 'cors';
+import express, { type Express } from 'express';
+import helmet from 'helmet';
+import { env } from './config/env.js';
+import { getDb } from './shared/db.js';
+import { logger } from './shared/logger.js';
+import { errorHandler, notFoundHandler } from './shared/middlewares/error-handler.js';
+
+export function createApp(): Express {
+  const app = express();
+
+  app.use(helmet());
+  app.use(cors({ origin: env.CORS_ORIGINS }));
+  app.use(express.json({ limit: '100kb' }));
+
+  app.get('/health', async (_req, res) => {
+    try {
+      const db = await getDb();
+      await db.command({ ping: 1 });
+      res.json({ status: 'ok', db: 'up' });
+    } catch (error) {
+      logger.error({ err: error }, 'La base de datos no responde');
+      res.status(503).json({ status: 'error', db: 'down' });
+    }
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}

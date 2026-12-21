@@ -1,0 +1,312 @@
+# FormMorph backend — Plan de implementación
+
+> **Para agentes:** ejecutar tarea por tarea con subagentes (ver `AGENTS.md`). Cada tarea termina con tests en verde
+> y se marca `[x]` aquí. Anotar al final de cada fase lo decidido o pendiente en «Bitácora».
+
+**Objetivo:** API multi-organización de formularios versionados con validación dinámica, datos sensibles cifrados,
+analíticas por aggregation, superadmin y servidor MCP, desplegada en Vercel.
+
+**Arquitectura:** monolito modular por capas en una sola app Express (routes → controller → service → repository).
+Cada módulo vive en `src/modules/<módulo>/`. El MCP es la ruta `/mcp` y reutiliza los services. Vercel Functions
+(Fluid compute) ejecuta `api/index.ts`; en local, `src/server.ts`.
+
+**Stack:** Node 24 LTS · TypeScript (strict, ESM) · Express 5 · driver oficial `mongodb` (sin Mongoose: los documentos
+son dinámicos) · Zod · Ajv + ajv-formats · jose (JWT) · `node:crypto` (scrypt, AES-256-GCM, HMAC) · otpauth (TOTP) ·
+pino · helmet · cors · @upstash/ratelimit (en memoria en dev/tests) · @modelcontextprotocol/sdk · Vitest + supertest +
+mongodb-memory-server.
+
+**Spec:** `docs/superpowers/specs/2026-12-21-formmorph-backend-design.md` (aprobado 2026-12-21). Leer junto con este plan.
+
+## Restricciones globales
+- Toda consulta a colecciones de negocio pasa por un repository que **siempre** añade `orgId` del contexto.
+- Datos `sensitive` nunca en `answers`, logs, analíticas, respuestas del MCP ni vistas del superadmin.
+- Ningún JSON del cliente llega directo a Mongo: filtros solo vía el DSL de condiciones (Tarea 4.1) validado con Zod.
+- Las `form_versions` publicadas son inmutables (ningún `update` sobre ellas en todo el código).
+- Estadísticas solo con aggregation pipelines; nunca `find().toArray()` de respuestas para calcular.
+- Sin dependencias nativas (Vercel): hash de contraseñas con `crypto.scrypt`, nada de `argon2`/`bcrypt` nativo.
+- Errores HTTP: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
+- Paginación por cursor: `?limit` (máx. 100, defecto 20) y `?cursor` (último `_id`); respuesta `{ items, nextCursor }`.
+- Git: cada tarea en su rama con nombre del feature/fix/docs (`feat/<nombre>`, `fix/<nombre>`, `docs/<nombre>`; nunca
+  «fase» en el nombre), commit `feat(<módulo>): ...`/`fix(<módulo>): ...` y push a GitHub al terminar, tras verificar.
+  Sin atribución a Claude/Anthropic.
+- Deploy en Vercel (Tareas 1.2 y 8.2) solo al terminar el proyecto.
+- Tests con salida mínima: `npx vitest run --reporter=dot | tail -5`.
+
+## Decisiones del plan (no estaban en el spec)
+- **Tipos de campo del MVP:** `short_text`, `long_text`, `email`, `phone`, `number`, `single_choice`, `multi_choice`,
+  `scale` (min/max configurables, p. ej. 1–5), `nps` (0–10), `date`, `yes_no`.
+- **Lógica condicional:** cada campo puede tener `visibleIf?: Condition` y `requiredIf?: Condition`.
+  `Condition = { fieldKey, op: 'eq'|'neq'|'in'|'gt'|'gte'|'lt'|'lte'|'answered', value? } | { all: Condition[] } | { any: Condition[] }`.
+  El mismo tipo se usa para filtrar segmentos en analíticas.
+- `fieldKey`: `^[a-z][a-z0-9_]{0,39}$`, único por versión y estable entre versiones.
+- JWT de acceso de 15 min; sin refresh token en el MVP (volver a iniciar sesión).
+
+## Review Focus (casos que los tests deben fijar)
+1. Respuesta con `version` vieja después de publicar una nueva → se valida contra la vieja y se guarda; los reportes de v1 no cambian.
+2. Usuario de la org A pide un form/respuesta/estadística de la org B por ID → 404 (nunca 403, para no revelar que existe).
+3. Campo oculto por `visibleIf` pero enviado por el cliente → se descarta, no se guarda.
+4. Filtro de segmento con `$where`, `$expr` o claves con `.`/`$` → 400.
+5. Submit a form de org `suspended`, form cerrado por fecha o cupo lleno → 410 con `code` claro.
+
+---
+
+## Fase 1 — Scaffold y despliegue de prueba
+
+### - [x] Tarea 1.1: Proyecto base, config y salud
+**Files:** `package.json`, `tsconfig.json`, `eslint.config.js`, `vitest.config.ts`, `.env.example`, `.gitignore`,
+`vercel.json`, `api/index.ts`, `src/app.ts`, `src/server.ts`, `src/config/env.ts`, `src/shared/db.ts`,
+`src/shared/logger.ts`, `src/shared/errors.ts`, `src/shared/middlewares/error-handler.ts`, `tests/helpers/db.ts`,
+`tests/health.test.ts`
+**Interfaces (produce):**
+- `env` (objeto validado con Zod): `MONGODB_URI`, `MONGODB_DB`, `JWT_SECRET`, `CRON_SECRET`, `KEK_CURRENT`, `KEK_VERSION`,
+  `KEK_PREVIOUS?`, `BLIND_INDEX_KEY`, `CORS_ORIGINS`, `UPSTASH_REDIS_REST_URL?`, `UPSTASH_REDIS_REST_TOKEN?`, `NODE_ENV`.
+- `getDb(): Promise<Db>`: cliente cacheado en `globalThis` (reutilizado entre invocaciones).
+- `createApp(): Express`.
+- `class AppError(status: number, code: string, message: string, details?: unknown)`, más `notFound()`,
+  `badRequest()`, `forbidden()`, `unauthorized()`, `gone()`.
+- `logger`: pino con `redact` sobre `req.headers.authorization`, `*.password`, `*.sensitive`, `*.token`.
+- `tests/helpers/db.ts`: `startTestDb()` / `stopTestDb()` / `clearDb()` con mongodb-memory-server.
+**Tests:** `GET /health` → 200 `{ status: 'ok', db: 'up' }`; ruta inexistente → 404 con el formato de error global;
+un `AppError` lanzado en una ruta → su status y su `code`.
+**Verificar:** `npm run typecheck && npm run lint && npx vitest run --reporter=dot | tail -5` en verde.
+
+### - [ ] Tarea 1.2: Deploy de prueba en Vercel
+**Pasos:** enlazar el proyecto (`vercel link`), conectar MongoDB Atlas desde el Marketplace (región de EE. UU. igual a la
+de las Functions, p. ej. `iad1`), cargar las variables de `.env.example` en Preview/Production, `vercel deploy`.
+**Verificar:** `curl -s <preview-url>/health` devuelve `db: 'up'`. Anotar la URL en la Bitácora.
+
+---
+
+## Fase 2 — Identidad, organizaciones y superadmin
+
+### - [ ] Tarea 2.1: Contraseñas, JWT y contexto de petición
+**Files:** `src/shared/crypto/password.ts`, `src/shared/auth/jwt.ts`, `src/shared/middlewares/auth.ts`,
+`src/shared/context.ts`, `tests/shared/auth.test.ts`
+**Interfaces (produce):**
+- `hashPassword(plain): Promise<string>` / `verifyPassword(plain, hash): Promise<boolean>` (scrypt, salt de 16 B, formato `scrypt$N$r$p$salt$hash`).
+- `signAccessToken({ sub, kind: 'org'|'platform', orgId?, role? }): Promise<string>` / `verifyAccessToken(token)`.
+- `requireAuth(kind)`, `requireRole(...roles: Role[])` con `Role = 'owner'|'editor'|'viewer'`.
+- `req.ctx: { userId, kind, orgId?, role? }`.
+**Tests:** hash y verificación correcta e incorrecta; token vencido → 401; viewer en una ruta de editor → 403;
+un token de plataforma en una ruta de organización → 401.
+
+### - [ ] Tarea 2.2: Repository base con aislamiento por organización
+**Files:** `src/shared/repository/tenant-repository.ts`, `tests/shared/tenant-repository.test.ts`
+**Interfaces (produce):** `class TenantRepository<T>(collectionName)` con `find`, `findOne`, `insertOne`,
+`updateOne`, `deleteMany`, `aggregate(pipeline)` y `paginate(filter, { limit, cursor })`. Todos reciben `orgId`
+como primer argumento y lo fuerzan en el filtro. `aggregate` antepone `{ $match: { orgId } }`.
+**Tests:** un documento de la org B no aparece en ningún método llamado con la org A; `aggregate` sin `$match` inicial
+igual filtra; `insertOne` sobrescribe un `orgId` que venga en el documento.
+
+### - [ ] Tarea 2.3: Solicitud de alta de organización
+**Files:** `src/modules/orgs/{routes,controller,service,repository,schemas}.ts`, `tests/orgs/signup.test.ts`
+**Endpoints:** `POST /v1/org-requests` (público, con rate limit) `{ orgName, industry, contactName, contactEmail, contactPhone }`
+→ crea la organización con `status: 'pending'` y límites por defecto (`maxForms: 20`, `maxResponsesPerMonth: 5000`).
+**Tests:** se crea en `pending`; un `contactEmail` duplicado mientras la anterior sigue pending → 409; los campos
+inválidos → 400 con `details`.
+
+### - [ ] Tarea 2.4: Superadmin: seed, login con TOTP y bandeja de aprobación
+**Files:** `scripts/seed-superadmin.ts`, `src/modules/platform/{routes,controller,service,repository,schemas}.ts`,
+`src/modules/invites/{service,repository}.ts`, `tests/platform/approval.test.ts`
+**Interfaces (produce):** `createInvite(orgId, role, createdBy): Promise<{ url, expiresAt }>`. El token es de 32 B en
+base64url; en la base solo se guarda su SHA-256; expira en 72 h y es de un solo uso.
+**Endpoints:** `POST /v1/platform/auth/login` `{ email, password, totp }`;
+`GET /v1/platform/orgs?status=`; `POST /v1/platform/orgs/:id/approve` → `{ ownerInviteUrl }`;
+`POST /v1/platform/orgs/:id/reject { reason }`; `POST .../suspend`; `POST .../reactivate`; `PATCH .../limits`.
+Cada acción se escribe en `audit_log`.
+**Tests:** login sin TOTP o con TOTP inválido → 401; aprobar genera la invitación y deja la org `active`; aprobar dos
+veces → 409; un usuario de organización contra `/v1/platform/*` → 401; se escribe la entrada en `audit_log`.
+**Script:** `npm run seed:superadmin` lee `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` y muestra en consola el URI otpauth una sola vez.
+
+### - [ ] Tarea 2.5: Activación, login de organización e invitaciones
+**Files:** `src/modules/auth/*`, `src/modules/members/*`, `tests/auth/activation.test.ts`
+**Endpoints:** `POST /v1/invites/:token/accept { name, password }` crea el usuario y la membresía;
+`POST /v1/auth/login`; `POST /v1/members/invites { role }` (solo owner) → `{ url }`; `GET /v1/members`;
+`DELETE /v1/members/:userId` (solo owner, nunca al último owner).
+**Tests:** un token usado o vencido → 410; login en una org `suspended` → 403 `ORG_SUSPENDED`; un editor no puede
+invitar; no se puede borrar al último owner.
+
+---
+
+## Fase 3 — Cifrado y formularios versionados
+
+### - [ ] Tarea 3.1: Envelope encryption y blind index
+**Files:** `src/shared/crypto/envelope.ts`, `src/shared/crypto/blind-index.ts`, `tests/shared/crypto.test.ts`
+**Interfaces (produce):**
+- `generateOrgDek(): { encryptedDek: string, kekVersion: number }` (se llama al aprobar la org; modificar la Tarea 2.4).
+- `getOrgDek(org): Buffer`: descifra con `KEK_CURRENT` o con `KEK_PREVIOUS` según `kekVersion`; caché en memoria por `orgId`.
+- `encryptValue(dek, value: unknown): string` / `decryptValue(dek, payload): unknown`. Formato `v1.<iv>.<tag>.<ct>`
+  en base64url, IV aleatorio de 12 B.
+- `blindIndex(orgId, kind: 'email'|'phone', value): string`: HMAC-SHA256 con `BLIND_INDEX_KEY`, normalizando el valor
+  (email en minúsculas y sin espacios; teléfono solo con dígitos y prefijo 502 si tiene 8 dígitos).
+**Tests:** ida y vuelta; un tag alterado → lanza error; el mismo email con distinto formato da el mismo índice;
+distinta org da distinto índice; un DEK cifrado con la KEK previa sigue descifrándose.
+
+### - [ ] Tarea 3.2: Formularios en borrador y modelo de campos
+**Files:** `src/modules/forms/{routes,controller,service,repository,schemas}.ts`, `src/modules/forms/field-types.ts`,
+`tests/forms/draft.test.ts`
+**Interfaces (produce):** `FieldDef = { fieldKey, type, label, required, sensitive, options?, min?, max?, visibleIf?, requiredIf? }`
+(Zod por tipo); `Condition` (ver «Decisiones del plan»).
+**Endpoints (editor+):** `POST /v1/forms`, `GET /v1/forms`, `GET /v1/forms/:id`, `PUT /v1/forms/:id/draft { fields, settings }`,
+`PATCH /v1/forms/:id { title, anonymous, closesAt, maxResponses }`, `POST /v1/forms/:id/archive`.
+`slug` público aleatorio de 10 caracteres (no adivinable). Se respeta `maxForms`.
+**Tests:** `fieldKey` duplicado → 400; una condición que apunta a un campo inexistente o posterior → 400;
+`anonymous: true` con un campo `sensitive` → 400; pasar `maxForms` → 403 `LIMIT_REACHED`.
+
+### - [ ] Tarea 3.3: Publicar versión inmutable y generar JSON Schema
+**Files:** `src/modules/forms/publish.service.ts`, `src/modules/forms/json-schema.ts`, `tests/forms/publish.test.ts`
+**Interfaces (produce):** `buildJsonSchema(fields: FieldDef[]): object` (todas las propiedades opcionales; la
+obligatoriedad la decide el evaluador de la Tarea 4.1); `publish(orgId, formId, userId): Promise<{ version }>`.
+Inserta en `form_versions` con `{ orgId, formId, version, fields, jsonSchema, publishedAt, publishedBy }`.
+**Endpoints:** `POST /v1/forms/:id/publish`, `GET /v1/forms/:id/versions`, `GET /v1/forms/:id/versions/:v`.
+**Tests:** publicar dos veces genera las versiones 1 y 2 y la 1 queda idéntica byte a byte; publicar sin campos → 400;
+`buildJsonSchema` produce `enum` para las opciones, `minimum`/`maximum` para scale y nps y `format: email` para email.
+Índice único `{ formId, version }`.
+
+### - [ ] Tarea 3.4: Plantillas globales
+**Files:** `src/modules/templates/*`, `tests/templates/templates.test.ts`
+**Endpoints:** superadmin: `POST/PUT/DELETE /v1/platform/templates`; organización: `GET /v1/templates?industry=`,
+`POST /v1/templates/:id/clone` → crea un form en borrador.
+**Seed:** 4 plantillas (satisfacción de paciente, clima laboral, CSAT soporte, NPS agencia) en `scripts/seed-templates.ts`.
+**Tests:** clonar crea un borrador en la org que lo pide; editar el clon no toca la plantilla.
+
+---
+
+## Fase 4 — Respuestas con validación dinámica
+
+### - [ ] Tarea 4.1: Evaluador de condiciones y validación compilada
+**Files:** `src/modules/responses/conditions.ts`, `src/modules/responses/validator.ts`, `tests/responses/validator.test.ts`
+**Interfaces (produce):**
+- `evaluate(cond: Condition, answers: Record<string, unknown>): boolean`.
+- `validateSubmission(version, rawAnswers): { ok: true, answers, sensitive } | { ok: false, errors }`: descarta los
+  campos no visibles o desconocidos, calcula los obligatorios (`required` o `requiredIf`), valida con Ajv cacheado por
+  `formId:version` (Map en memoria, máximo 500 entradas, LRU) y separa los campos sensibles.
+**Tests:** campo oculto enviado → descartado (Review Focus 3); `requiredIf` cumplido y vacío → error en ese
+`fieldKey`; nps 11 → error; opción fuera del `enum` → error; la segunda validación de la misma versión no recompila (espía en `ajv.compile`).
+
+### - [ ] Tarea 4.2: Endpoint público de envío
+**Files:** `src/modules/public/{routes,controller,service}.ts`, `src/shared/middlewares/rate-limit.ts`,
+`tests/public/submit.test.ts`
+**Endpoints:** `GET /v1/public/forms/:slug` → la última versión publicada (`fields` sin datos internos, `consentText`
+si hay campos sensibles). `POST /v1/public/forms/:slug/responses { version, answers, consent?, website? }`
+(`website` es el honeypot).
+**Reglas:** org `suspended`, form archivado, `closesAt` vencido o `maxResponses`/`maxResponsesPerMonth` alcanzado →
+410 con `FORM_CLOSED`/`ORG_SUSPENDED`/`LIMIT_REACHED`. Campos sensibles sin `consent.given` → 400 `CONSENT_REQUIRED`.
+Honeypot lleno → 201 falso sin guardar. Rate limit de 10 por minuto por IP en el submit.
+`fingerprintHash = HMAC(BLIND_INDEX_KEY, ip + userAgent + formId)`; no se guarda si el form es `anonymous`.
+Mismo fingerprint en las últimas 24 h → `possibleDuplicate: true`. Los sensibles se guardan cifrados en
+`sensitive: { [fieldKey]: ciphertext }` y los blind index en `sensitive._bi: { email?, phone? }`.
+**Tests:** una respuesta con la versión 1 después de publicar la 2 se guarda con `version: 1` (Review Focus 1); los 3
+cierres → 410 (Review Focus 5); en la base el email no aparece en claro (buscar el string en el documento crudo);
+el honeypot no guarda nada; el 11.º submit en un minuto → 429.
+
+### - [ ] Tarea 4.3: Consulta de respuestas, descifrado auditado y derecho al olvido
+**Files:** `src/modules/responses/{routes,controller,service,repository}.ts`, `src/modules/audit/*`,
+`tests/responses/admin.test.ts`
+**Endpoints:** `GET /v1/forms/:id/responses?version&from&to&cursor&limit` (viewer+: sin `sensitive`);
+`GET /v1/responses/:id?reveal=true` (owner o editor; descifra y audita);
+`POST /v1/responses/erase { email?, phone? }` (owner; borra por blind index, audita y devuelve el conteo);
+`PATCH /v1/org/settings { retentionDays }` (owner) + `purgeExpired(now)` expuesto en `GET /api/cron/purge` (protegido
+con `CRON_SECRET`, programado a diario con Vercel Schedules en la Tarea 8.2).
+**Tests:** viewer con `reveal=true` → 403; reveal escribe en `audit_log`; erase borra en todos los forms de la org y no en otras orgs;
+la org A pidiendo una respuesta de la org B → 404 (Review Focus 2); `purgeExpired` borra solo las respuestas más viejas que
+`retentionDays` de la org que lo configuró; el cron sin `CRON_SECRET` → 401.
+
+---
+
+## Fase 5 — Analíticas y segmentos
+
+### - [ ] Tarea 5.1: Índices y semilla de rendimiento
+**Files:** `src/shared/indexes.ts` (función `ensureIndexes()` llamada en el arranque y en `npm run db:indexes`),
+`scripts/seed-responses.ts`, `tests/analytics/perf.test.ts`
+**Índices:** `responses { orgId, formId, version, submittedAt }`, `responses { orgId, 'sensitive._bi.email' }`,
+`responses { orgId, 'sensitive._bi.phone' }`, `forms { slug }` único, `form_versions { formId, version }` único,
+`invites { tokenHash }` único, `audit_log { orgId, at }`.
+**Test:** con 10 000 respuestas sembradas, cada endpoint de la Tarea 5.2 responde en < 500 ms en mongodb-memory-server
+y `explain()` muestra `IXSCAN` (no `COLLSCAN`).
+
+### - [ ] Tarea 5.2: Pipelines de estadísticas
+**Files:** `src/modules/analytics/{routes,controller,service,pipelines}.ts`, `tests/analytics/stats.test.ts`
+**Interfaces (produce):** `getFormStats(orgId, formId, { version?, from?, to?, granularity: 'day'|'week', segment?: Condition }): Promise<FormStats>`,
+con `FormStats = { total, trend: {bucket, count}[], fields: Record<fieldKey, FieldStat> }`, donde `FieldStat` según el tipo es
+`{ counts: Record<option, n> }`, `{ avg, distribution }`, `{ nps, promoters, passives, detractors }` o `{ answeredRate }`.
+`compareVersions(orgId, formId, fieldKey, versions: number[])`.
+Un solo `aggregate` con `$facet`. Si el form es anónimo, se omite cualquier grupo con menos de 5 respuestas.
+**Endpoints:** `GET /v1/forms/:id/stats`, `GET /v1/forms/:id/stats/compare?fieldKey&versions=1,2`.
+**Tests:** valores exactos sobre un fixture de 20 respuestas (conteos, promedio y NPS = %promotores − %detractores);
+publicar la v2 no cambia las estadísticas de la v1; el resultado no contiene ninguna clave de `sensitive`;
+en un form anónimo, una opción con 3 respuestas no aparece.
+
+### - [ ] Tarea 5.3: Segmentos, guardado y exportación de contactos
+**Files:** `src/modules/analytics/segment-to-match.ts`, `src/modules/segments/*`, `src/modules/exports/*`,
+`tests/analytics/segments.test.ts`
+**Interfaces (produce):** `segmentToMatch(cond: Condition): Filter`, que mapea a `answers.<fieldKey>` con la lista
+blanca `$eq $ne $in $gt $gte $lt $lte $exists $and $or`.
+**Endpoints:** `POST /v1/segments`, `GET /v1/segments`, `POST /v1/forms/:id/segments/preview { segment }` → conteo
+y estadísticas; `POST /v1/forms/:id/exports/contacts { segment }` (owner o editor) → CSV con los campos sensibles
+descifrados, **solo de respuestas con `consent.marketing: true`**, y audita la exportación.
+**Tests:** un `fieldKey` con `$` o `.` → 400 (Review Focus 4); las respuestas sin marketing no salen en el CSV; viewer → 403;
+el CSV escapa comas, comillas y fórmulas (prefijo `'` si empieza con `= + - @`).
+
+---
+
+## Fase 6 — Panel de plataforma
+
+### - [ ] Tarea 6.1: Estadísticas de plataforma
+**Files:** `src/modules/platform/stats.service.ts`, `tests/platform/stats.test.ts`
+**Endpoint:** `GET /v1/platform/stats` → `{ orgsByStatus, responsesPerDay (30 d), inactiveOrgs (sin respuestas en 30 d), nearLimit (≥ 80 % de maxResponsesPerMonth) }`.
+**Tests:** valores exactos con 3 orgs de fixture; la respuesta no contiene `answers` ni `sensitive`.
+
+---
+
+## Fase 7 — Servidor MCP
+
+### - [ ] Tarea 7.1: API keys
+**Files:** `src/modules/apikeys/*`, `tests/apikeys/apikeys.test.ts`
+**Interfaces (produce):** `createApiKey(scope: 'org'|'platform', orgId?, scopes: string[]) → { key }` (se muestra una sola
+vez, formato `fm_<32 B base64url>`, en la base solo se guarda el SHA-256); `resolveApiKey(key) → ctx` (actualiza `lastUsedAt`).
+Scopes: `forms:read forms:write stats:read responses:read platform:admin`.
+**Endpoints:** `POST/GET/DELETE /v1/api-keys` (owner); `POST /v1/platform/api-keys` (superadmin).
+**Tests:** una key revocada → 401; una key de la org A no ve la org B.
+
+### - [ ] Tarea 7.2: Ruta `/mcp` y tools
+**Files:** `src/mcp/server.ts`, `src/mcp/tools/{forms,stats,responses,platform}.ts`, `tests/mcp/mcp.test.ts`
+**Detalle:** Streamable HTTP sin estado (un servidor por petición) con `Authorization: Bearer fm_...`.
+Tools de organización: `list_forms`, `create_form`, `publish_version`, `get_stats`, `list_responses` (sin sensibles).
+Tools de plataforma: `list_pending_orgs`, `approve_org`, `suspend_org`, `platform_stats`. Cada tool verifica su scope
+y llama al service existente (sin lógica duplicada).
+**Tests:** `tools/list` según el tipo de key; `get_stats` devuelve lo mismo que REST; `list_responses` no contiene
+`sensitive`; un tool sin scope → error MCP.
+
+---
+
+## Fase 8 — Endurecimiento y producción
+
+### - [ ] Tarea 8.1: Seguridad transversal
+**Files:** `src/app.ts`, `src/shared/middlewares/*`
+**Detalle:** helmet; CORS con lista blanca de `CORS_ORIGINS` en `/v1/*` y CORS abierto solo en `/v1/public/*`;
+límite de body de 100 kB; rate limit en logins (5 por minuto por IP y email). Auditoría con el agente
+`app-security-auditor` y la skill `security-review`; arreglar todo hallazgo alto o crítico.
+**Verificar:** la suite completa en verde y el reporte del auditor sin hallazgos altos.
+
+### - [ ] Tarea 8.2: Preflight y deploy a producción
+**Pasos:** `deploy-preflight-checker` (env, `/health`, secretos), Upstash Redis desde el Marketplace para el rate limit,
+`npm run db:indexes` contra Atlas, seed del superadmin y de las plantillas, `vercel deploy --prod`.
+**Verificar:** el smoke test en producción (alta de org → aprobación → invitación → form → publicar → submit → stats)
+se completa sin errores. Anotar la URL.
+
+---
+
+## Bitácora
+- 2026-12-21: spec aprobado; plan escrito. Siguiente: Tarea 1.1.
+- 2026-12-21: Tarea 1.1 lista (5 tests). Decisiones:
+  - URI de test: `startTestDb()` llama a `setMongoUri()` de `src/shared/db.ts` (override en `globalThis`); el resto del
+    env falso se define en `tests/setup.ts`.
+  - `env` se valida al importar; `KEK_*` y `BLIND_INDEX_KEY` deben ser 32 bytes en base64.
+  - `/health` responde 503 `{ status: 'error', db: 'down' }` si Mongo no contesta.
+  - TypeScript fijado en `~6.0` (typescript-eslint aún no soporta la 7).
+  - `vercel.json` usa `framework: null` y `public/` vacío para no servir el código como estático: confirmar en la 1.2
+    (con `curl <preview>/package.json` → 404).
+  - Siguiente: Tarea 1.2.
+- 2026-12-21: Tarea 1.2 (deploy de prueba) pospuesta por decisión del usuario: el deploy se hace al terminar el
+  proyecto, junto con la 8.2. Siguiente: Tarea 2.1.

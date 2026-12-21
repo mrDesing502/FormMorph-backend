@@ -53,9 +53,10 @@ vercel deploy          # preview  (--prod solo si el usuario lo pide)
   - Repo remoto: `github.com/mrDesing502/FormMorph-backend` (privado).
 
 ## CI
-- `.github/workflows/ci.yml` corre typecheck, lint, tests, build y `npm audit` en cada PR y push a `main`.
+- `.github/workflows/ci.yml` corre typecheck, lint, tests, build y `npm audit` en cada PR y push a `dev` y `main`.
 - Hook local `.githooks/pre-push` (se activa con `npm install` vía `prepare`): bloquea el push si algo falla.
-- `main` solo recibe cambios por PR con CI en verde.
+- Flujo: nunca commit en `main`. Las ramas `feat/…`, `fix/…`, `docs/…` salen de `dev` y sus PR apuntan a `dev`
+  (a `main` solo si el usuario lo indica). CI en verde antes de fusionar.
 
 ## Delegación
 Ver `AGENTS.md`.

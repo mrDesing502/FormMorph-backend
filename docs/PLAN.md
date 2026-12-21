@@ -26,7 +26,7 @@ mongodb-memory-server.
 - Sin dependencias nativas (Vercel): hash de contraseñas con `crypto.scrypt`, nada de `argon2`/`bcrypt` nativo.
 - Errores HTTP: `{ "error": { "code": string, "message": string, "details"?: unknown } }`.
 - Paginación por cursor: `?limit` (máx. 100, defecto 20) y `?cursor` (último `_id`); respuesta `{ items, nextCursor }`.
-- Git: cada tarea en su rama con nombre del feature/fix/docs (`feat/<nombre>`, `fix/<nombre>`, `docs/<nombre>`; nunca
+- Git: nunca commit en `main`; ramas desde `dev` y PR hacia `dev` (a `main` solo si el usuario lo pide). Cada tarea en su rama con nombre del feature/fix/docs (`feat/<nombre>`, `fix/<nombre>`, `docs/<nombre>`; nunca
   «fase» en el nombre), commit `feat(<módulo>): ...`/`fix(<módulo>): ...` y push a GitHub al terminar, tras verificar.
   Sin atribución a Claude/Anthropic.
 - Deploy en Vercel (Tareas 1.2 y 8.2) solo al terminar el proyecto.
@@ -310,3 +310,4 @@ se completa sin errores. Anotar la URL.
   - Siguiente: Tarea 1.2.
 - 2026-12-21: Tarea 1.2 (deploy de prueba) pospuesta por decisión del usuario: el deploy se hace al terminar el
   proyecto, junto con la 8.2. Siguiente: Tarea 2.1.
+- 2026-12-21: CI (GitHub Actions + hook pre-push) en `feat/ci-checks`, PR #1 hacia `dev`. Rama `dev` creada desde `main`.

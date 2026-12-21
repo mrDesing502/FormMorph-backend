@@ -79,7 +79,7 @@ de las Functions, p. ej. `iad1`), cargar las variables de `.env.example` en Prev
 
 ## Fase 2 — Identidad, organizaciones y superadmin
 
-### - [ ] Tarea 2.1: Contraseñas, JWT y contexto de petición
+### - [x] Tarea 2.1: Contraseñas, JWT y contexto de petición
 **Files:** `src/shared/crypto/password.ts`, `src/shared/auth/jwt.ts`, `src/shared/middlewares/auth.ts`,
 `src/shared/context.ts`, `tests/shared/auth.test.ts`
 **Interfaces (produce):**
@@ -311,3 +311,8 @@ se completa sin errores. Anotar la URL.
 - 2026-12-21: Tarea 1.2 (deploy de prueba) pospuesta por decisión del usuario: el deploy se hace al terminar el
   proyecto, junto con la 8.2. Siguiente: Tarea 2.1.
 - 2026-12-21: CI (GitHub Actions + hook pre-push) en `feat/ci-checks`, PR #1 hacia `dev`. Rama `dev` creada desde `main`.
+- 2026-12-21: Tarea 2.1 lista en `feat/auth-jwt` (sin commit todavía). Decisiones:
+  - scrypt con N=2^15, r=8, p=3 (32 MiB, perfil OWASP).
+  - Un token `org` exige `orgId` y `role`; uno `platform` no admite ninguno.
+  - `req.ctx` es opcional en el tipo (las rutas públicas no lo tienen); tipos en `src/shared/context.ts`.
+  - Siguiente: Tarea 2.2.

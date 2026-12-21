@@ -11,7 +11,9 @@
     "build": "tsc --noEmit false --outDir dist",
     "typecheck": "tsc",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "check": "npm run typecheck && npm run lint && vitest run --reporter=dot && npm run build"
   },
   "dependencies": {
     "cors": "^2.8.6",

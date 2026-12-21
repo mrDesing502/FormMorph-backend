@@ -34,6 +34,7 @@ Vercel. Responder en español, corto y directo.
 npm run dev            # servidor local (src/server.ts)
 npm run typecheck
 npm run lint
+npm run check          # typecheck + lint + tests + build (igual que CI)
 npx vitest run --reporter=dot | tail -5
 npm run db:indexes     # crea los índices en la base de MONGODB_URI
 npm run seed:superadmin
@@ -50,6 +51,11 @@ vercel deploy          # preview  (--prod solo si el usuario lo pide)
   - Commits solo cuando el usuario lo pida, con el formato `feat(<módulo>): ...` o `fix(<módulo>): ...`.
   - **Sin** `Co-Authored-By` ni menciones a Claude o Anthropic.
   - Repo remoto: `github.com/mrDesing502/FormMorph-backend` (privado).
+
+## CI
+- `.github/workflows/ci.yml` corre typecheck, lint, tests, build y `npm audit` en cada PR y push a `main`.
+- Hook local `.githooks/pre-push` (se activa con `npm install` vía `prepare`): bloquea el push si algo falla.
+- `main` solo recibe cambios por PR con CI en verde.
 
 ## Delegación
 Ver `AGENTS.md`.

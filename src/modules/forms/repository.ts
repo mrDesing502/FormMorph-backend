@@ -1,4 +1,5 @@
 import type { Filter, ObjectId, UpdateFilter, WithId } from 'mongodb';
+import { getDb } from '../../shared/db.js';
 import {
   TenantRepository,
   type OrgId,
@@ -32,6 +33,13 @@ export const insertForm = (orgId: OrgId, form: Omit<Form, 'orgId'>): Promise<Wit
 
 export const findForm = (orgId: OrgId, id: ObjectId): Promise<WithId<Form> | null> =>
   forms.findOne(orgId, { _id: id });
+
+/**
+ * Única consulta sin `orgId`: el envío público solo conoce el `slug`, y de aquí sale la org.
+ */
+export async function findFormBySlug(slug: string): Promise<WithId<Form> | null> {
+  return (await getDb()).collection<Form>('forms').findOne({ slug });
+}
 
 export const pageForms = (orgId: OrgId, page: PageParams): Promise<Page<Form>> =>
   forms.paginate(orgId, {}, page);

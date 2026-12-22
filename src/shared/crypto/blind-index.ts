@@ -24,3 +24,14 @@ export function blindIndex(
     .update(JSON.stringify([orgId.toString(), kind, normalized]))
     .digest('base64url');
 }
+
+/** Huella de un dispositivo en un formulario; la IP y el user-agent nunca se guardan en claro. */
+export function fingerprint(
+  ip: string,
+  userAgent: string,
+  formId: { toString(): string },
+): string {
+  return createHmac('sha256', Buffer.from(env.BLIND_INDEX_KEY, 'base64'))
+    .update(JSON.stringify(['fingerprint', ip, userAgent, formId.toString()]))
+    .digest('base64url');
+}

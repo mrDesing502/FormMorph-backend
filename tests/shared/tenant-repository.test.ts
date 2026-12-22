@@ -35,6 +35,12 @@ describe('aislamiento por organización', () => {
     expect(await repo.findOne(orgA, { name: 'de-b' })).toBeNull();
   });
 
+  it('count solo cuenta lo de la organización, aunque el filtro traiga otra', async () => {
+    const own = await repo.find(orgA);
+    expect(await repo.count(orgA)).toBe(own.length);
+    expect(await repo.count(orgA, { orgId: orgB })).toBe(own.length);
+  });
+
   it('un orgId de B en el filtro se sobrescribe', async () => {
     expect((await repo.find(orgA, { orgId: orgB })).map((item) => item.name)).toEqual(['de-a']);
     expect(await repo.findOne(orgA, { orgId: orgB, name: 'de-b' })).toBeNull();

@@ -184,7 +184,7 @@ Inserta en `form_versions` con `{ orgId, formId, version, fields, jsonSchema, pu
 **Tests:** campo oculto enviado → descartado (Review Focus 3); `requiredIf` cumplido y vacío → error en ese
 `fieldKey`; nps 11 → error; opción fuera del `enum` → error; la segunda validación de la misma versión no recompila (espía en `ajv.compile`).
 
-### - [ ] Tarea 4.2: Endpoint público de envío
+### - [x] Tarea 4.2: Endpoint público de envío
 **Files:** `src/modules/public/{routes,controller,service}.ts`, `src/shared/middlewares/rate-limit.ts`,
 `tests/public/submit.test.ts`
 **Endpoints:** `GET /v1/public/forms/:slug` → la última versión publicada (`fields` sin datos internos, `consentText`
@@ -402,3 +402,20 @@ se completa sin errores. Anotar la URL.
     un `formId:version` que luego se reutiliza) y limitar el tamaño del body (los textos no tienen `maxLength`);
     `segmentToMatch` (5.1) debe respetar la misma semántica de `neq` y `multi_choice`.
   - Siguiente: Tarea 4.2.
+- 2026-12-21: Tarea 4.2 lista (envío público, rama `feat/public-submit`). Decisiones:
+  - `GET` devuelve `{ title, version, fields }` + `consentText` (o `null` si no se configuró) si hay sensibles; aplica los
+    mismos cierres 410 que el `POST`. Org `pending`/`rejected` → 404.
+  - Versión inexistente o mayor que `currentVersion` → 404 `VERSION_NOT_FOUND`; respuestas inválidas → 400
+    `VALIDATION_ERROR` con `FieldError[]` en `details`. Teléfono sensible sin dígitos también es inválido.
+  - El honeypot se comprueba tras validar (indistinguible de un envío real).
+  - Cupo mensual por mes calendario en UTC; tras guardar se recuenta y se borra si se excedió (dos envíos simultáneos
+    por el último sitio pueden fallar ambos).
+  - `consent` es `null` si no se envió; `consent.text` solo en versiones con sensibles (la versión del texto es la del form).
+  - `_bi` indexa solo el primer campo `email` y el primer `phone` sensibles de la versión.
+  - El `slug` se resuelve con `findFormBySlug`, única consulta sin `orgId`; `TenantRepository` suma `count`.
+  - Respuestas en `src/modules/responses/repository.ts` (la 4.3 lo amplía). Rate limit: 10/min solo en el `POST`.
+  - Pendientes: índices `responses` por `{ orgId, formId, fingerprintHash, submittedAt }` y `{ orgId, submittedAt }`
+    (5.1); el `GET` público no tiene rate limit; `trust proxy` (8.2), sin él límite y fingerprint usan la IP del proxy;
+    `_bi` no cubre un segundo email/teléfono (decidir antes del borrado de la 4.3); CORS abierto en `/v1/public/*` (8.1).
+  - `.gitignore`: `public/` pasó a `/public/` (ignoraba `src/modules/public` y `tests/public`).
+  - Siguiente: Tarea 4.3.

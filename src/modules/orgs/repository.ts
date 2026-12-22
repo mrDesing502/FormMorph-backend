@@ -50,6 +50,11 @@ export async function listOrgs(
   return orgs.find(filter).sort({ _id: -1 }).limit(limit).toArray();
 }
 
+export async function findOrg(id: ObjectId): Promise<WithId<Org> | null> {
+  const orgs = await collection();
+  return orgs.findOne({ _id: id });
+}
+
 export async function orgExists(id: ObjectId): Promise<boolean> {
   const orgs = await collection();
   return (await orgs.findOne({ _id: id }, { projection: { _id: 1 } })) !== null;

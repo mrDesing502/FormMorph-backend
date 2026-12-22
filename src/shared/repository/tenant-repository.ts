@@ -75,6 +75,12 @@ export class TenantRepository<T extends Document> {
     return collection.findOne(this.scope(orgId, filter), options);
   }
 
+  /** Cuenta en la base, sin traer documentos. */
+  async count(orgId: OrgId, filter: Filter<T> = {}): Promise<number> {
+    const collection = await this.collection();
+    return collection.countDocuments(this.scope(orgId, filter));
+  }
+
   async insertOne(orgId: OrgId, document: Omit<T, 'orgId'>): Promise<WithId<T>> {
     const scoped = { ...document, orgId: toOrgId(orgId) } as unknown as OptionalUnlessRequiredId<T>;
     const collection = await this.collection();

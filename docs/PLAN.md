@@ -537,3 +537,12 @@ se completa sin errores. Anotar la URL.
     Marketplace, secretos con `openssl`, preview (`/health` db up, `/package.json` 404, cron sin token 401), índices y
     seeds con `.env.production.local` (borrarlo después), `--prod` y smoke test.
   - Pendientes: sin verificar contra un Upstash real ni `req.ip` en Vercel; `main` va muy por detrás de `dev`.
+- 2026-12-21: Preview de la 8.2 desplegada: https://formmorph-backend-5xynv28dh-mr-desing1.vercel.app (protegida
+  con Vercel Authentication; probar con `vercel curl`). Decisiones:
+  - Proyecto Vercel `formmorph-backend` (equipo mr-desing1). Marketplace: Atlas `formmorph-db` (inyecta `MONGODB_URI`)
+    y Upstash `formmorph-ratelimit` (inyecta `KV_REST_API_URL`/`_TOKEN`; `env.ts` los usa si faltan `UPSTASH_*`).
+  - Preview usa `MONGODB_DB=formmorph_preview` y secretos propios (desechables); Production irá a `formmorph` con otros.
+  - `buildCommand` escribe `public/robots.txt` (Vercel rechaza `public/` vacío). Usar `vercel deploy --target preview`:
+    sin él, la CLI marcó el primer deploy como Production.
+  - Verificado en la preview: `/health` db up, `/package.json` y `/src/app.ts` 404, cron sin token 401, login 429 al 6.º.
+  - Pendiente: secretos de Production, índices y seeds, `--prod` y smoke test. Región de Atlas sin confirmar (`iad1`).

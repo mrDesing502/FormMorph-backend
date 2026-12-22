@@ -565,3 +565,9 @@ se completa sin errores. Anotar la URL.
     `feat/owner-invite-renewal`: `POST /v1/platform/orgs/:id/owner-invite` (solo org activa y sin owner; si no, 409);
     anula las anteriores. Dos regeneraciones simultáneas pueden anularse entre sí: repetir.
   - `main` revirtió el PR #27 (PR #29): un merge normal de `dev` no lo reaplica; para recuperarlo hay que revertir el revert.
+- 2026-12-22: Lecturas para el frontend en `feat/frontend-reads` (fase B del plan de FormMorph-frontend):
+  `GET /v1/platform/templates`, `GET /v1/org`, `GET /v1/invites/:token` y `orgs: [{ id, name }]` en `ORG_REQUIRED`.
+  - Corregido con test: una URL de invitación mal codificada (`<token>%`) dejaba el token en los logs; ahora es 400 sin log.
+  - Riesgo residual: el token de invitación va en la ruta y los logs de peticiones de Vercel pueden guardarla.
+    Limitar quién accede a esos logs. No verificado en el despliegue.
+  - `Retry-After` (todo `/v1`) y `Content-Disposition` (menos `/v1/public`) visibles por CORS (`exposedHeaders`).

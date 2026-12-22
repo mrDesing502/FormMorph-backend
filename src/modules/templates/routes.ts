@@ -21,6 +21,7 @@ export function templatesRouter(): Router {
 export function platformTemplatesRouter(): Router {
   const router = Router();
   router.use(requireAuth('platform'));
+  router.get('/', getTemplates);
   router.post('/', postTemplate);
   router.put('/:id', putTemplate);
   router.delete('/:id', deleteTemplateById);

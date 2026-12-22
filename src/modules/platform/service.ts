@@ -1,6 +1,8 @@
 import { ObjectId, type WithId } from 'mongodb';
 import { Secret, TOTP } from 'otpauth';
+import { z } from 'zod';
 import { signAccessToken } from '../../shared/auth/jwt.js';
+import { generateOrgDek, openWithKek, sealWithKek } from '../../shared/crypto/envelope.js';
 import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
 import { AppError, notFound, unauthorized } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
@@ -14,7 +16,7 @@ import {
   type OrgLimits,
   type OrgStatus,
 } from '../orgs/repository.js';
-import { findPlatformUserByEmail, insertPlatformUser } from './repository.js';
+import { findPlatformUserByEmail, insertPlatformUser, type PlatformUser } from './repository.js';
 import type { LimitsInput, ListOrgsQuery, LoginInput } from './schemas.js';
 
 const MAX_PAGE = 100;
@@ -23,16 +25,20 @@ const OBJECT_ID_HEX = /^[0-9a-f]{24}$/i;
 const totpFor = (email: string, secret: Secret) =>
   new TOTP({ issuer: 'FormMorph', label: email, secret });
 
+const totpSecretOf = ({ totpSecret, kekVersion }: PlatformUser) =>
+  Secret.fromBase32(z.string().parse(openWithKek(totpSecret, kekVersion)));
+
 /** Devuelve el URI otpauth solo al crear; `null` si ya existía (no se modifica). */
 export async function createSuperadmin(email: string, password: string): Promise<string | null> {
   if (await findPlatformUserByEmail(email)) return null;
 
   const secret = new Secret({ size: 20 });
-  // TODO(Tarea 3.1): guardar `totpSecret` cifrado cuando exista `src/shared/crypto/envelope.ts`.
+  const { payload, kekVersion } = sealWithKek(secret.base32);
   await insertPlatformUser({
     email,
     passwordHash: await hashPassword(password),
-    totpSecret: secret.base32,
+    totpSecret: payload,
+    kekVersion,
     createdAt: new Date(),
   });
   return totpFor(email, secret).toString();
@@ -45,13 +51,15 @@ export async function login({ email, password, totp }: LoginInput): Promise<{ to
   const user = await findPlatformUserByEmail(email);
   dummyHash ??= hashPassword('dummy-password');
   const passwordOk = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
+  // Solo se descifra el secreto si la contraseña es correcta.
   const totpOk =
     user !== null &&
+    passwordOk &&
     totp !== undefined &&
-    totpFor(email, Secret.fromBase32(user.totpSecret)).validate({ token: totp, window: 1 }) !== null;
+    totpFor(email, totpSecretOf(user)).validate({ token: totp, window: 1 }) !== null;
 
   // Un solo error para no revelar qué dato falló.
-  if (!user || !passwordOk || !totpOk) {
+  if (!user || !totpOk) {
     throw unauthorized('Credenciales inválidas', 'INVALID_CREDENTIALS');
   }
   return { token: await signAccessToken({ sub: user._id.toHexString(), kind: 'platform' }) };
@@ -109,7 +117,7 @@ async function transition(
   id: ObjectId,
   from: OrgStatus,
   to: OrgStatus,
-  extra?: Pick<Org, 'rejectionReason'>,
+  extra?: Pick<Org, 'rejectionReason' | 'encryptedDek' | 'kekVersion'>,
 ): Promise<WithId<Org>> {
   const org = await transitionOrg(id, from, to, extra);
   if (org) return org;
@@ -122,7 +130,8 @@ export async function approveOrg(
   id: string,
 ): Promise<{ ownerInviteUrl: string }> {
   const orgId = toOrgObjectId(id);
-  await transition(orgId, 'pending', 'active');
+  // En la misma operación: ninguna org queda activa sin DEK.
+  await transition(orgId, 'pending', 'active', generateOrgDek());
 
   let url: string;
   try {

@@ -14,6 +14,9 @@ export interface Org extends OrgRequestInput {
   limits: OrgLimits;
   createdAt: Date;
   rejectionReason?: string;
+  /** DEK cifrada con la KEK; se genera al aprobar. */
+  encryptedDek?: string;
+  kekVersion?: number;
 }
 
 // `orgs` es la propia organización: no va por `TenantRepository`.
@@ -57,7 +60,7 @@ export async function transitionOrg(
   id: ObjectId,
   from: OrgStatus,
   to: OrgStatus,
-  extra: Pick<Org, 'rejectionReason'> = {},
+  extra: Pick<Org, 'rejectionReason' | 'encryptedDek' | 'kekVersion'> = {},
 ): Promise<WithId<Org> | null> {
   const orgs = await collection();
   return orgs.findOneAndUpdate(

@@ -2,6 +2,7 @@ import { randomInt } from 'node:crypto';
 import { ObjectId, type Filter, type WithId } from 'mongodb';
 import { AppError, badRequest, notFound } from '../../shared/errors.js';
 import { getOrgLimits } from '../orgs/service.js';
+import { incompatibleTarget } from '../responses/conditions.js';
 import { conditionFieldKeys, type FieldDef } from './field-types.js';
 import {
   countOpenForms,
@@ -59,8 +60,9 @@ export async function loadForm(orgId: string, formId: string): Promise<WithId<Fo
 
 /** Las condiciones solo pueden mirar campos anteriores: así no hay ciclos. */
 export function assertValidFields(fields: FieldDef[]): void {
-  const previous = new Set<string>();
-  for (const { fieldKey, visibleIf, requiredIf } of fields) {
+  const previous = new Map<string, FieldDef>();
+  for (const field of fields) {
+    const { fieldKey, visibleIf, requiredIf } = field;
     if (previous.has(fieldKey)) {
       throw badRequest('fieldKey repetido', { fieldKey }, 'DUPLICATE_FIELD_KEY');
     }
@@ -74,8 +76,16 @@ export function assertValidFields(fields: FieldDef[]): void {
           'INVALID_CONDITION',
         );
       }
+      const incompatible = incompatibleTarget(condition, previous);
+      if (incompatible !== undefined) {
+        throw badRequest(
+          'La condición no es compatible con el tipo del campo',
+          { fieldKey, target: incompatible },
+          'INVALID_CONDITION',
+        );
+      }
     }
-    previous.add(fieldKey);
+    previous.set(fieldKey, field);
   }
 }
 

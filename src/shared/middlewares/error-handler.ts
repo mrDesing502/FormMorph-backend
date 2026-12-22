@@ -10,7 +10,7 @@ export const notFoundHandler: RequestHandler = () => {
 /** Errores de body-parser: traen `type` y un `status` 4xx. */
 const bodyErrorSchema = z.object({ type: z.string(), status: z.number().int().min(400).max(499) });
 
-function toAppError(error: unknown): AppError {
+export function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error;
   if (error instanceof ZodError) {
     return new AppError(400, 'VALIDATION_ERROR', 'Datos inválidos', z.flattenError(error));

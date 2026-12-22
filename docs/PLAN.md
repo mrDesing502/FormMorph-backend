@@ -272,7 +272,7 @@ Scopes: `forms:read forms:write stats:read responses:read platform:admin`.
 **Endpoints:** `POST/GET/DELETE /v1/api-keys` (owner); `POST /v1/platform/api-keys` (superadmin).
 **Tests:** una key revocada → 401; una key de la org A no ve la org B.
 
-### - [ ] Tarea 7.2: Ruta `/mcp` y tools
+### - [x] Tarea 7.2: Ruta `/mcp` y tools
 **Files:** `src/mcp/server.ts`, `src/mcp/tools/{forms,stats,responses,platform}.ts`, `tests/mcp/mcp.test.ts`
 **Detalle:** Streamable HTTP sin estado (un servidor por petición) con `Authorization: Bearer fm_...`.
 Tools de organización: `list_forms`, `create_form`, `publish_version`, `get_stats`, `list_responses` (sin sensibles).
@@ -496,3 +496,17 @@ se completa sin errores. Anotar la URL.
   - Índices nuevos en `api_keys`: ejecutar `npm run db:indexes`.
   - Pendientes: las keys no caducan y siguen válidas si su creador deja de ser miembro; sin rate limit por key.
   - Siguiente: Tarea 7.2.
+- 2026-12-21: Tarea 7.2 lista (ruta `/mcp`, rama `feat/mcp-tools`). Decisiones:
+  - `@modelcontextprotocol/sdk` sin estado, respuestas JSON (`enableJsonResponse`); un servidor y transporte por POST.
+    Con key válida, GET y DELETE → 405.
+  - `tools/list` depende del tipo de key; el scope se comprueba al llamar (`src/mcp/tools/result.ts`).
+  - Falta de scope y errores de service → resultado `isError: true` con `{ code, message, details? }` (p. ej.
+    `FORBIDDEN_SCOPE`, `NOT_FOUND`). Argumentos que no cumplen el `inputSchema` o tool no registrado → `isError`
+    con el texto del SDK (sin `{ code }`).
+  - `create_form` acepta además `fields` y `settings` (validados con `draftSchema`): sin ellos no se podría publicar.
+  - `approve_org` devuelve `ownerInviteUrl`, igual que REST: el link de activación llega al cliente MCP.
+  - Acciones de plataforma por MCP: audit con `actorId` = creador de la key (no distingue MCP de REST).
+  - `toAppError` ahora se exporta desde `error-handler.ts`.
+  - Pendientes: sin rate limit en `/mcp` (un batch JSON-RPC permite varias llamadas por petición); `list_responses`
+    no deja audit (tampoco REST).
+  - Fase 7 completa. Siguiente: Tarea 8.1.

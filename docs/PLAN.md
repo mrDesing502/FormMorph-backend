@@ -142,7 +142,7 @@ invitar; no se puede borrar al último owner.
 **Tests:** ida y vuelta; un tag alterado → lanza error; el mismo email con distinto formato da el mismo índice;
 distinta org da distinto índice; un DEK cifrado con la KEK previa sigue descifrándose.
 
-### - [ ] Tarea 3.2: Formularios en borrador y modelo de campos
+### - [x] Tarea 3.2: Formularios en borrador y modelo de campos
 **Files:** `src/modules/forms/{routes,controller,service,repository,schemas}.ts`, `src/modules/forms/field-types.ts`,
 `tests/forms/draft.test.ts`
 **Interfaces (produce):** `FieldDef = { fieldKey, type, label, required, sensitive, options?, min?, max?, visibleIf?, requiredIf? }`
@@ -361,3 +361,13 @@ se completa sin errores. Anotar la URL.
   - Blind index: HMAC de `[orgId, kind, valor normalizado]` en base64url; valor vacío → 400. Fallo de descifrado → 500 `DECRYPTION_FAILED`.
   - Pendientes: sin AAD en AES-GCM (valorar `orgId`/campo como AAD en la 8.1); sin script de re-cifrado para rotar la KEK;
     orgs aprobadas antes de la 3.1 no tienen DEK y un superadmin con `totpSecret` en claro da 500 (re-sembrar).
+- 2026-12-21: Tarea 3.2 lista (formularios en borrador, rama `feat/forms-draft`). Decisiones:
+  - Roles: GET para owner/editor/viewer; escrituras para owner/editor.
+  - `settings` estricto `{ consentText?: string ≤ 2000 }`, por defecto `{}`.
+  - Códigos: 400 `VALIDATION_ERROR`, `DUPLICATE_FIELD_KEY`, `INVALID_CONDITION`, `ANONYMOUS_SENSITIVE_FIELD`;
+    403 `LIMIT_REACHED`; 404 `NOT_FOUND`; 409 `FORM_ARCHIVED` (archivado no se edita; archivar es idempotente).
+  - Límites: 100 campos, 100 opciones, condiciones de hasta 4 niveles `all`/`any` y 20 hijos; `scale` exige min y max
+    (−100..100); `nps` no los admite; `label` ≤ 500, `title` ≤ 200.
+  - Los archivados NO cuentan para `maxForms` (no hay desarchivar ni borrar).
+  - Pendientes: `anonymous` solo se compara con el draft (revisar en la 3.3/4.2 contra versiones publicadas);
+    compatibilidad `op`/`value` con el tipo del campo → 4.1; índice único de `slug` → 5.1.

@@ -57,6 +57,22 @@ export async function findOrg(id: ObjectId): Promise<WithId<Org> | null> {
   return orgs.findOne({ _id: id });
 }
 
+/** Proyección cerrada: la DEK y los datos de contacto ni siquiera se leen. */
+export async function findOrgView(
+  id: ObjectId,
+): Promise<Pick<Org, 'orgName' | 'industry' | 'limits' | 'retentionDays'> | null> {
+  const orgs = await collection();
+  return orgs.findOne(
+    { _id: id },
+    { projection: { _id: 0, orgName: 1, industry: 1, limits: 1, retentionDays: 1 } },
+  );
+}
+
+export async function findOrgNames(ids: ObjectId[]): Promise<WithId<Pick<Org, 'orgName'>>[]> {
+  const orgs = await collection();
+  return orgs.find({ _id: { $in: ids } }, { projection: { orgName: 1 } }).toArray();
+}
+
 export async function orgExists(id: ObjectId): Promise<boolean> {
   const orgs = await collection();
   return (await orgs.findOne({ _id: id }, { projection: { _id: 1 } })) !== null;

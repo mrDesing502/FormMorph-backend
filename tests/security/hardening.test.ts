@@ -46,6 +46,15 @@ describe('CORS', () => {
     expect(res.headers[ALLOW_ORIGIN]).toBe(expected);
   });
 
+  it.each([
+    ['/v1/forms', ALLOWED, 'Retry-After,Content-Disposition'],
+    ['/v1/public/forms/no-existe', OTHER, 'Retry-After'],
+  ])('%s deja leer al navegador las cabeceras que usa la web', async (path, origin, expected) => {
+    const res = await request(createApp()).get(path).set('origin', origin);
+
+    expect(res.headers['access-control-expose-headers']).toBe(expected);
+  });
+
   it.each(['/health', '/api/cron/purge'])('%s sin CORS', async (path) => {
     const res = await request(createApp()).get(path).set('origin', ALLOWED);
 

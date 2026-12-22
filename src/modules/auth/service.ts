@@ -1,5 +1,6 @@
 import type { ObjectId } from 'mongodb';
 import { signAccessToken } from '../../shared/auth/jwt.js';
+import type { Role } from '../../shared/context.js';
 import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
 import { isDuplicateKeyError } from '../../shared/db.js';
 import { AppError, badRequest, gone, unauthorized } from '../../shared/errors.js';
@@ -11,7 +12,7 @@ import {
   revokeOwnerInvites,
 } from '../invites/service.js';
 import { addMembership, getMembership, getUserMemberships } from '../members/service.js';
-import { assertOrgActive } from '../orgs/service.js';
+import { assertOrgActive, getOrgNames } from '../orgs/service.js';
 import { findUserByEmail, insertUser } from './repository.js';
 import type { AcceptInviteInput, LoginInput } from './schemas.js';
 
@@ -20,17 +21,31 @@ const alreadyMember = () =>
   new AppError(409, 'ALREADY_MEMBER', 'Ya perteneces a esta organización');
 const invalidInvite = () => gone('La invitación no es válida o ya se usó', 'INVITE_INVALID');
 
-export async function acceptInvite(
-  token: string,
-  { name, email, password }: AcceptInviteInput,
-): Promise<{ userId: string }> {
+/** Comprobación común a ver y aceptar una invitación; el orden de los chequeos importa. */
+async function requireUsableInvite(token: string) {
   const invite = await findInvite(token);
   if (!invite || invite.usedAt) throw invalidInvite();
   if (invite.expiresAt <= new Date()) {
     throw gone('La invitación venció', 'INVITE_EXPIRED');
   }
-  const { orgId, role } = invite;
-  await assertOrgActive(orgId);
+  await assertOrgActive(invite.orgId);
+  return invite;
+}
+
+/** Solo lectura: no consume la invitación. */
+export async function viewInvite(
+  token: string,
+): Promise<{ orgName: string; role: Role; expiresAt: Date }> {
+  const { orgId, role, expiresAt } = await requireUsableInvite(token);
+  const [org] = await getOrgNames([orgId]);
+  return { orgName: org?.name ?? '', role, expiresAt };
+}
+
+export async function acceptInvite(
+  token: string,
+  { name, email, password }: AcceptInviteInput,
+): Promise<{ userId: string }> {
+  const { orgId, role } = await requireUsableInvite(token);
 
   // Cuenta existente: solo se une a la org quien demuestre conocer su contraseña.
   const existing = await findUserByEmail(email);
@@ -88,8 +103,9 @@ export async function login({ email, password, orgId }: LoginInput): Promise<{ t
   if (!membership) throw invalidCredentials();
   if (others.length > 0) {
     // Solo llega aquí quien ya probó la contraseña.
-    const orgIds = matching.map((m) => m.orgId.toHexString());
-    throw badRequest('Indica la organización', { orgIds }, 'ORG_REQUIRED');
+    const orgs = await getOrgNames(matching.map((m) => m.orgId));
+    const orgIds = orgs.map((org) => org.id);
+    throw badRequest('Indica la organización', { orgIds, orgs }, 'ORG_REQUIRED');
   }
 
   await assertOrgActive(membership.orgId);

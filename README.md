@@ -349,7 +349,9 @@ Las rutas de negocio cuelgan de `/v1` y usan `Authorization: Bearer <token>` (JW
 | `GET`    | `/`                                | Nombre y versión de la API                               | Ninguna                                      |
 | `GET`    | `/health`                          | Estado de la API y de MongoDB                            | Ninguna                                      |
 | `POST`   | `/v1/org-requests`                 | Solicita el alta de una organización                     | Ninguna                                      |
+| `GET`    | `/v1/org`                          | Datos de la organización                                 | `owner`, `editor`, `viewer`                  |
 | `PATCH`  | `/v1/org/settings`                 | Configura la retención                                   | `owner`                                      |
+| `GET`    | `/v1/invites/:token`               | Muestra una invitación sin consumirla                    | Token de invitación                          |
 | `POST`   | `/v1/invites/:token/accept`        | Activa una invitación                                    | Token de invitación                          |
 | `POST`   | `/v1/auth/login`                   | Inicia sesión en una organización                        | Ninguna                                      |
 | `GET`    | `/v1/members`                      | Lista los miembros                                       | `owner`, `editor`, `viewer`                  |
@@ -389,6 +391,7 @@ Las rutas de negocio cuelgan de `/v1` y usan `Authorization: Bearer <token>` (JW
 | `POST`   | `/v1/platform/orgs/:id/reactivate` | Reactiva una organización                                | `superadmin`                                 |
 | `PATCH`  | `/v1/platform/orgs/:id/limits`     | Cambia los límites                                       | `superadmin`                                 |
 | `GET`    | `/v1/platform/stats`               | Estadísticas de la plataforma                            | `superadmin`                                 |
+| `GET`    | `/v1/platform/templates`           | Lista las plantillas globales                            | `superadmin`                                 |
 | `POST`   | `/v1/platform/templates`           | Crea una plantilla global                                | `superadmin`                                 |
 | `PUT`    | `/v1/platform/templates/:id`       | Reemplaza una plantilla                                  | `superadmin`                                 |
 | `DELETE` | `/v1/platform/templates/:id`       | Elimina una plantilla                                    | `superadmin`                                 |
@@ -437,7 +440,7 @@ Ejemplo de conexión desde un cliente compatible con HTTP:
 - **Contraseñas y tokens:** scrypt; JWT de 15 minutos; invitaciones y API keys guardadas solo como hash.
 - **Entrada validada:** los filtros del cliente pasan siempre por `segmentToMatch`, con una lista blanca de operadores; nunca va JSON del usuario directo a MongoDB.
 - **Límites de peticiones:** logins e invitaciones (20 por minuto por IP y 5 por IP y email), solicitudes de alta (5 por hora) y envío público (10 por minuto).
-- **CORS:** abierto solo en `/v1/public/*`; lista blanca `CORS_ORIGINS` en el resto de `/v1` y en `/mcp`.
+- **CORS:** abierto solo en `/v1/public/*`; lista blanca `CORS_ORIGINS` en el resto de `/v1` y en `/mcp`. El navegador puede leer `Retry-After` y, fuera de lo público, `Content-Disposition`.
 - **Cabeceras y cuerpo:** `helmet` y límite de 100 kB por petición.
 - **CSV:** se escapan comas, comillas y fórmulas.
 - **Secretos:** solo en variables de entorno; `.env*` no se versiona (salvo `.env.example`) y `npm audit` corre en el CI.

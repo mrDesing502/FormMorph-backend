@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { purgeExpired } from '../../src/modules/responses/service.js';
 import { env } from '../../src/config/env.js';
+import { blindIndex } from '../../src/shared/crypto/blind-index.js';
 import { generateOrgDek } from '../../src/shared/crypto/envelope.js';
 import { ensureIndexes } from '../../src/shared/indexes.js';
 import { clearDb, startTestDb, stopTestDb } from '../helpers/db.js';
@@ -37,6 +38,8 @@ const fields = [
   field('name', 'short_text'),
   field('email', 'email', { sensitive: true }),
   field('phone', 'phone', { sensitive: true }),
+  field('email2', 'email', { sensitive: true }),
+  field('phone2', 'phone', { sensitive: true }),
 ];
 
 async function setupOrg() {
@@ -241,6 +244,44 @@ describe('POST /v1/responses/erase', () => {
       request(org.app).post('/v1/responses/erase').set(org.owner.headers).send(body);
     expect((await erase({ phone: '+502 5555 1234' })).body).toEqual({ deleted: 1 });
     expect((await erase({ email: EMAIL, phone: '1111-1111' })).body).toEqual({ deleted: 1 });
+    expect(await remaining()).toEqual([]);
+  });
+
+  it('borra por el segundo email o el segundo teléfono, sin tocar otra org', async () => {
+    const a = await setupOrg();
+    const b = await setupOrg();
+    const form = await a.form();
+    const otherForm = await b.form();
+    const second = { email2: 'tutor@example.com', phone2: '3333-2222' };
+    const byEmail = await form.submit(second);
+    const byPhone = await form.submit({ email2: 'jefe@example.com', phone2: '2222-1111' });
+    const untouched = await form.submit();
+    const otherOrg = await otherForm.submit(second);
+    const otherOrgPhone = await otherForm.submit({ phone2: '2222-1111' });
+    const erase = (body: object) =>
+      request(a.app).post('/v1/responses/erase').set(a.owner.headers).send(body);
+
+    expect((await erase({ email: 'Tutor@example.com' })).body).toEqual({ deleted: 1 });
+    expect(await remaining()).not.toContain(byEmail);
+    expect((await erase({ phone: '+502 2222 1111' })).body).toEqual({ deleted: 1 });
+    expect(await remaining()).not.toContain(byPhone);
+    expect(await remaining()).toEqual([untouched, otherOrg, otherOrgPhone].sort());
+  });
+
+  it('sigue borrando documentos antiguos con `_bi.email` como string', async () => {
+    const org = await setupOrg();
+    const id = await (await org.form()).submit();
+    await (
+      await responses()
+    ).updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { 'sensitive._bi': { email: blindIndex(org.orgId, 'email', EMAIL) } } },
+    );
+    const res = await request(org.app)
+      .post('/v1/responses/erase')
+      .set(org.owner.headers)
+      .send({ email: EMAIL });
+    expect(res.body).toEqual({ deleted: 1 });
     expect(await remaining()).toEqual([]);
   });
 

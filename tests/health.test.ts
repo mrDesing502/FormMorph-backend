@@ -64,3 +64,12 @@ describe('errores', () => {
     expect(res.body).toMatchObject({ error: { code: 'INVALID_BODY' } });
   });
 });
+
+describe('GET /', () => {
+  it('responde con el nombre y la versión de la API', async () => {
+    const res = await request(createApp()).get('/');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ name: 'FormMorph API', version: '0.1.0' });
+  });
+});

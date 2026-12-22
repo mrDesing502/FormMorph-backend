@@ -546,3 +546,11 @@ se completa sin errores. Anotar la URL.
     sin él, la CLI marcó el primer deploy como Production.
   - Verificado en la preview: `/health` db up, `/package.json` y `/src/app.ts` 404, cron sin token 401, login 429 al 6.º.
   - Pendiente: secretos de Production, índices y seeds, `--prod` y smoke test. Región de Atlas sin confirmar (`iad1`).
+- 2026-12-21: Release v0.1.0 (PR #23 `dev` → `main`, tag y GitHub Release). Producción desplegada desde `main`:
+  https://formmorph-backend.vercel.app. Verificado: `/health` db up, `/package.json` 404, cron sin token 401.
+  - El deploy en Error (`dx82gs3pd`) era el primero, con `public/` vacío; corregido en el PR #22.
+  - Secretos de Production generados en `.env.production.local` (ignorado por git, permisos 600). Incluye la KEK:
+    respaldar en un gestor de contraseñas y borrar el archivo después de los seeds.
+  - Índices creados y 4 plantillas cargadas en Atlas (`formmorph`).
+  - Pendiente: seed del superadmin (contraseña del usuario), smoke test completo y marcar la 8.2; `APP_URL` y
+    `CORS_ORIGINS` siguen en `http://localhost:5173` hasta que exista el frontend.

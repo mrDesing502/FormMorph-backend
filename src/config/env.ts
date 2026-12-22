@@ -33,12 +33,26 @@ const envSchema = z.object({
     path: ['APP_URL'],
     message: 'Obligatoria en producción',
   })
+  // En serverless el rate limit en memoria no se comparte entre instancias.
+  .refine((value) => value.NODE_ENV !== 'production' || value.UPSTASH_REDIS_REST_URL !== undefined, {
+    path: ['UPSTASH_REDIS_REST_URL'],
+    message: 'Obligatoria en producción',
+  })
+  .refine((value) => value.NODE_ENV !== 'production' || value.UPSTASH_REDIS_REST_TOKEN !== undefined, {
+    path: ['UPSTASH_REDIS_REST_TOKEN'],
+    message: 'Obligatoria en producción',
+  })
   .transform((value) => ({ ...value, APP_URL: (value.APP_URL ?? DEV_APP_URL).replace(/\/+$/, '') }));
 
 export type Env = z.infer<typeof envSchema>;
 
 function loadEnv(source: NodeJS.ProcessEnv): Env {
-  const result = envSchema.safeParse(source);
+  // La integración Upstash del Marketplace de Vercel inyecta KV_REST_API_URL/TOKEN.
+  const result = envSchema.safeParse({
+    ...source,
+    UPSTASH_REDIS_REST_URL: source.UPSTASH_REDIS_REST_URL || source.KV_REST_API_URL,
+    UPSTASH_REDIS_REST_TOKEN: source.UPSTASH_REDIS_REST_TOKEN || source.KV_REST_API_TOKEN,
+  });
   if (!result.success) {
     // Solo nombres y motivo: nunca los valores.
     throw new Error(`Variables de entorno inválidas:\n${z.prettifyError(result.error)}`);

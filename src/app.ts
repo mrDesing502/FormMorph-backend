@@ -21,6 +21,9 @@ import { errorHandler, notFoundHandler } from './shared/middlewares/error-handle
 export function createApp(): Express {
   const app = express();
 
+  // En Vercel la conexión llega desde su proxy, que pone la IP del cliente en X-Forwarded-For.
+  // Un solo salto: `req.ip` es la última entrada, no lo que el cliente anteponga.
+  app.set('trust proxy', 1);
   app.use(helmet());
   // Antes del parser: así los errores de body también llevan cabeceras CORS.
   app.use('/v1/public', publicCors());

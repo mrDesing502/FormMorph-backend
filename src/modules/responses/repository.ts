@@ -16,13 +16,16 @@ export interface Consent {
   marketing: boolean;
 }
 
+/** Los documentos antiguos guardan un solo índice como string; Mongo compara igual ambas formas. */
+export type BlindIndexes = Partial<Record<BlindIndexKind, string | string[]>>;
+
 export interface FormResponse {
   orgId: ObjectId;
   formId: ObjectId;
   version: number;
   answers: Record<string, unknown>;
   /** Cifrado por `fieldKey`; `_bi` son los blind index. */
-  sensitive: Record<string, string | Record<string, string>>;
+  sensitive: Record<string, string | BlindIndexes>;
   consent: Consent | null;
   fingerprintHash?: string;
   possibleDuplicate: boolean;

@@ -4,7 +4,12 @@ import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
 import { isDuplicateKeyError } from '../../shared/db.js';
 import { AppError, badRequest, gone, unauthorized } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
-import { claimInvite, findInvite, releaseInvite } from '../invites/service.js';
+import {
+  claimInvite,
+  findInvite,
+  releaseInvite,
+  revokeOwnerInvites,
+} from '../invites/service.js';
 import { addMembership, getMembership, getUserMemberships } from '../members/service.js';
 import { assertOrgActive } from '../orgs/service.js';
 import { findUserByEmail, insertUser } from './repository.js';
@@ -53,6 +58,9 @@ export async function acceptInvite(
     if (userId) throw alreadyMember();
     throw new AppError(409, 'ACCOUNT_CONFLICT', 'La cuenta se creó a la vez; reintenta');
   }
+
+  // Con owner ya creado, ninguna otra invitación de owner (p. ej. una regenerada a la vez) sirve.
+  if (role === 'owner') await revokeOwnerInvites(orgId);
 
   const id = userId.toHexString();
   await recordAudit(orgId, {

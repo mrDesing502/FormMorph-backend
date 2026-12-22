@@ -28,6 +28,8 @@ export const getMembership = (orgId: OrgId, userId: ObjectId): Promise<WithId<Me
 export const getUserMemberships = (userId: ObjectId): Promise<WithId<Membership>[]> =>
   findMembershipsByUser(userId);
 
+export const hasOwner = async (orgId: OrgId): Promise<boolean> => (await countOwners(orgId)) > 0;
+
 /**
  * Para datos sensibles no basta el rol del JWT (dura 15 min): exige org `active` y membresía
  * vigente con uno de `roles`.

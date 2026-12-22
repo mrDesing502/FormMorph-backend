@@ -6,8 +6,10 @@ import { generateOrgDek, openWithKek, sealWithKek } from '../../shared/crypto/en
 import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
 import { AppError, notFound, unauthorized } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
-import { createInvite } from '../invites/service.js';
+import { createInvite, revokeOwnerInvites } from '../invites/service.js';
+import { hasOwner } from '../members/service.js';
 import {
+  findOrg,
   listOrgs,
   orgExists,
   transitionOrg,
@@ -113,6 +115,9 @@ const audit = (actorId: string, action: string, orgId: ObjectId) =>
     resourceId: orgId.toHexString(),
   });
 
+const invalidOrgStatus = () =>
+  new AppError(409, 'INVALID_ORG_STATUS', 'El estado de la organización no permite esta acción');
+
 async function transition(
   id: ObjectId,
   from: OrgStatus,
@@ -122,7 +127,7 @@ async function transition(
   const org = await transitionOrg(id, from, to, extra);
   if (org) return org;
   if (!(await orgExists(id))) throw orgNotFound();
-  throw new AppError(409, 'INVALID_ORG_STATUS', 'El estado de la organización no permite esta acción');
+  throw invalidOrgStatus();
 }
 
 export async function approveOrg(
@@ -144,6 +149,32 @@ export async function approveOrg(
 
   await audit(actorId, 'org.approve', orgId);
   return { ownerInviteUrl: url };
+}
+
+const ownerExists = () =>
+  new AppError(409, 'OWNER_ALREADY_EXISTS', 'La organización ya tiene un owner');
+
+/** Solo para orgs sin owner: el superadmin no puede entrar en una organización en marcha. */
+export async function renewOwnerInvite(
+  actorId: string,
+  id: string,
+): Promise<{ ownerInviteUrl: string }> {
+  const orgId = toOrgObjectId(id);
+  const org = await findOrg(orgId);
+  if (!org) throw orgNotFound();
+  if (org.status !== 'active') throw invalidOrgStatus();
+  if (await hasOwner(orgId)) throw ownerExists();
+
+  const invite = await createInvite(orgId, 'owner', actorId);
+  await revokeOwnerInvites(orgId, invite.id);
+  // La invitación anterior pudo aceptarse entretanto: en ese caso tampoco vale la nueva.
+  if (await hasOwner(orgId)) {
+    await revokeOwnerInvites(orgId);
+    throw ownerExists();
+  }
+
+  await audit(actorId, 'org.owner_invite', orgId);
+  return { ownerInviteUrl: invite.url };
 }
 
 export async function rejectOrg(actorId: string, id: string, reason: string): Promise<OrgView> {

@@ -3,6 +3,7 @@ import { env } from '../../config/env.js';
 import type { Role } from '../../shared/context.js';
 import type { OrgId } from '../../shared/repository/tenant-repository.js';
 import {
+  deleteUnusedInvites,
   findInviteByHash,
   insertInvite,
   markInviteUsed,
@@ -34,6 +35,10 @@ export async function createInvite(
   });
   return { id, url: `${env.APP_URL}/invites/${token}`, expiresAt };
 }
+
+/** Deja sin efecto las invitaciones de owner sin usar, salvo `keepId`. */
+export const revokeOwnerInvites = (orgId: OrgId, keepId?: string) =>
+  deleteUnusedInvites(orgId, 'owner', keepId);
 
 export const findInvite = (token: string) => findInviteByHash(hashInviteToken(token));
 

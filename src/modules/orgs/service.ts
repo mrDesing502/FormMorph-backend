@@ -1,7 +1,8 @@
 import type { ObjectId } from 'mongodb';
-import { AppError } from '../../shared/errors.js';
+import { AppError, notFound } from '../../shared/errors.js';
 import {
   existsPendingByEmail,
+  findOrgLimits,
   findOrgStatus,
   insertOrg,
   type OrgLimits,
@@ -34,4 +35,10 @@ export async function assertOrgActive(orgId: ObjectId): Promise<void> {
     throw new AppError(403, 'ORG_SUSPENDED', 'La organización está suspendida');
   }
   throw new AppError(403, 'ORG_NOT_ACTIVE', 'La organización no está activa');
+}
+
+export async function getOrgLimits(orgId: ObjectId): Promise<OrgLimits> {
+  const limits = await findOrgLimits(orgId);
+  if (!limits) throw notFound('Organización no encontrada');
+  return limits;
 }

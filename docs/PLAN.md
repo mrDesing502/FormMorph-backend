@@ -255,7 +255,7 @@ el CSV escapa comas, comillas y fórmulas (prefijo `'` si empieza con `= + - @`)
 
 ## Fase 6 — Panel de plataforma
 
-### - [ ] Tarea 6.1: Estadísticas de plataforma
+### - [x] Tarea 6.1: Estadísticas de plataforma
 **Files:** `src/modules/platform/stats.service.ts`, `tests/platform/stats.test.ts`
 **Endpoint:** `GET /v1/platform/stats` → `{ orgsByStatus, responsesPerDay (30 d), inactiveOrgs (sin respuestas en 30 d), nearLimit (≥ 80 % de maxResponsesPerMonth) }`.
 **Tests:** valores exactos con 3 orgs de fixture; la respuesta no contiene `answers` ni `sensitive`.
@@ -476,3 +476,11 @@ se completa sin errores. Anotar la URL.
     descarga solo corta la conexión; rol del token sin revisar membresía (igual que `reveal`); un formulario con un
     campo `id` repite esa cabecera.
   - Fase 5 completa. Siguiente: Tarea 6.1.
+- 2026-12-21: Tarea 6.1 lista (`GET /v1/platform/stats`, rama `feat/platform-stats`). Decisiones:
+  - «30 días» = 30 días de calendario UTC contando hoy, igual para `responsesPerDay` e `inactiveOrgs`.
+  - `inactiveOrgs`: solo `active`, orden por `lastResponseAt` (sin respuestas primero); una org recién aprobada sale.
+  - `nearLimit`: cualquier estado, orden por `ratio` descendente, límite 0 omitido; el mes usa el mismo criterio que
+    el cupo público (`src/shared/dates.ts`). Las respuestas borradas o purgadas dejan de contar.
+  - Índice nuevo `responses { submittedAt: 1 }` (consultas sin `orgId`): ejecutar `npm run db:indexes`.
+  - Pendientes: `inactiveOrgs` y `nearLimit` sin paginar.
+  - Fase 6 completa. Siguiente: Tarea 7.1.

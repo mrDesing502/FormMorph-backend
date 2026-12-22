@@ -6,7 +6,9 @@ import {
   existsPendingByEmail,
   findOrg,
   findOrgLimits,
+  findOrgNames,
   findOrgStatus,
+  findOrgView,
   findOrgsWithRetention,
   insertOrg,
   setRetentionDays,
@@ -57,6 +59,29 @@ export async function getOrgLimits(orgId: ObjectId): Promise<OrgLimits> {
 export const getOrg = (id: ObjectId) => findOrg(id);
 
 export const getOrgsWithRetention = () => findOrgsWithRetention();
+
+/** Nombres en el mismo orden que `orgIds`. */
+export async function getOrgNames(orgIds: ObjectId[]): Promise<{ id: string; name: string }[]> {
+  const found = await findOrgNames(orgIds);
+  const names = new Map(found.map((org) => [org._id.toHexString(), org.orgName]));
+  return orgIds.map((orgId) => {
+    const id = orgId.toHexString();
+    return { id, name: names.get(id) ?? '' };
+  });
+}
+
+export async function getOrgView(orgId: string) {
+  const org = await findOrgView(new ObjectId(orgId));
+  if (!org) throw notFound('Organización no encontrada');
+  const { maxForms, maxResponsesPerMonth } = org.limits;
+  return {
+    id: orgId,
+    orgName: org.orgName,
+    industry: org.industry,
+    limits: { maxForms, maxResponsesPerMonth },
+    retentionDays: org.retentionDays ?? null,
+  };
+}
 
 export async function updateSettings(
   orgId: string,

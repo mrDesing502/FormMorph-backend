@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { mcpRouter } from './mcp/server.js';
 import { analyticsRouter } from './modules/analytics/routes.js';
 import { apiKeysRouter, platformApiKeysRouter } from './modules/apikeys/routes.js';
 import { authRouter } from './modules/auth/routes.js';
@@ -51,6 +52,7 @@ export function createApp(): Express {
   app.use('/v1/platform/api-keys', platformApiKeysRouter());
   app.use('/v1/platform', platformRouter());
 
+  app.use('/mcp', mcpRouter());
   app.use('/api/cron', cronRouter());
 
   app.use(notFoundHandler);

@@ -524,3 +524,16 @@ se completa sin errores. Anotar la URL.
   - Pendientes: lecturas no sensibles, `erase` y `PATCH /org/settings` siguen confiando solo en el JWT (15 min); sin
     verificación de email al aceptar invitación; `list_pending_orgs` mete texto público en el LLM (inyección de prompt).
   - Fase 8.1 completa. Siguiente: Tarea 8.2 (preflight, `trust proxy`, Upstash Redis y deploy a producción).
+- 2026-12-21: Tarea 8.2, parte de código (rama `feat/production-deploy`, 313 tests). Decisiones:
+  - `trust proxy` = 1 (proxy de Vercel). En local sin proxy, `X-Forwarded-For` se puede falsear.
+  - Rate limit con Upstash por REST (`/multi-exec`: INCR, PEXPIRE NX, PTTL), sin dependencias. Clave
+    `rl:<name>:<sha256(key)>` (sin IP ni email en claro). Si Upstash falla, pasa a memoria y deja un log `warn`. En
+    producción, las dos variables `UPSTASH_*` son obligatorias.
+  - `rateLimit` exige `name`: org-login-ip[-email], invite-accept-ip[-email], platform-login-ip[-email], org-requests,
+    public-submit.
+  - `vercel.json`: `crons` para `/api/cron/purge` a diario a las 06:00 (legacy crons: envían `Bearer CRON_SECRET`).
+    `engines.node` = `24.x`.
+  - Preflight sin bloqueantes de código. Pendiente de infra: `vercel link`, Atlas (`iad1`) y Upstash desde el
+    Marketplace, secretos con `openssl`, preview (`/health` db up, `/package.json` 404, cron sin token 401), índices y
+    seeds con `.env.production.local` (borrarlo después), `--prod` y smoke test.
+  - Pendientes: sin verificar contra un Upstash real ni `req.ip` en Vercel; `main` va muy por detrás de `dev`.

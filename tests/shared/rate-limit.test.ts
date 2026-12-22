@@ -10,7 +10,7 @@ describe('rateLimit', () => {
   it('cuenta por clave y se reinicia al terminar la ventana', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const app = express();
-    const limiter = rateLimit({ windowMs: 1000, max: 1, key: (req) => req.get('x-k') ?? '' });
+    const limiter = rateLimit({ name: 'test', windowMs: 1000, max: 1, key: (req) => req.get('x-k') ?? '' });
     app.get('/', limiter, (_req, res) => {
       res.sendStatus(204);
     });

@@ -3,5 +3,16 @@
   "framework": null,
   "buildCommand": "mkdir -p public",
   "outputDirectory": "public",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }]
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/purge",
+      "schedule": "0 6 * * *"
+    }
+  ]
 }

@@ -112,6 +112,26 @@ describe('plantillas: superadmin', () => {
     }
   });
 
+  it('lista con filtro por industry y cursor', async () => {
+    const admin = await superToken();
+    const first = await publishTemplate(admin);
+    await publishTemplate(admin, { title: 'NPS', industry: 'agencia' });
+    const third = await publishTemplate(admin, { title: 'CSAT 2' });
+
+    const page = await api('get', '/platform/templates?industry=soporte&limit=1', admin);
+    expect(page.status).toBe(200);
+    expect(page.body.items.map((t) => t.id)).toEqual([third]);
+    const next = await api(
+      'get',
+      `/platform/templates?industry=soporte&limit=1&cursor=${page.body.nextCursor}`,
+      admin,
+    );
+    expect(next.body.items.map((t) => t.id)).toEqual([first]);
+    expect(next.body.nextCursor).toBeNull();
+
+    expect((await api('get', '/platform/templates', admin)).body.items).toHaveLength(3);
+  });
+
   it('id inválido o inexistente → 404', async () => {
     const admin = await superToken();
     const { token } = await setup();
@@ -133,11 +153,13 @@ describe('plantillas: superadmin', () => {
     const { token } = await setup(20, 'owner');
     const id = await publishTemplate(admin);
     const attempts = [
+      await api('get', '/platform/templates', token),
       await api('post', '/platform/templates', token, template()),
       await api('put', `/platform/templates/${id}`, token, template({ title: 'Robada' })),
       await api('delete', `/platform/templates/${id}`, token),
     ];
     for (const res of attempts) expect(res.status).toBe(401);
+    expect((await request(createApp()).get('/v1/platform/templates')).status).toBe(401);
     expect((await api('get', '/templates', token)).body.items.map((t) => t.title)).toEqual(['CSAT']);
   });
 });

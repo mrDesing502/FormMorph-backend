@@ -163,7 +163,7 @@ Inserta en `form_versions` con `{ orgId, formId, version, fields, jsonSchema, pu
 `buildJsonSchema` produce `enum` para las opciones, `minimum`/`maximum` para scale y nps y `format: email` para email.
 Índice único `{ formId, version }`.
 
-### - [ ] Tarea 3.4: Plantillas globales
+### - [x] Tarea 3.4: Plantillas globales
 **Files:** `src/modules/templates/*`, `tests/templates/templates.test.ts`
 **Endpoints:** superadmin: `POST/PUT/DELETE /v1/platform/templates`; organización: `GET /v1/templates?industry=`,
 `POST /v1/templates/:id/clone` → crea un form en borrador.
@@ -371,3 +371,11 @@ se completa sin errores. Anotar la URL.
   - Los archivados NO cuentan para `maxForms` (no hay desarchivar ni borrar).
   - Pendientes: `anonymous` solo se compara con el draft (revisar en la 3.3/4.2 contra versiones publicadas);
     compatibilidad `op`/`value` con el tipo del campo → 4.1; índice único de `slug` → 5.1.
+- 2026-12-21: Tarea 3.4 lista (plantillas globales, rama `feat/templates`). Decisiones:
+  - Colección global `templates`; fields validados con `assertValidFields` de forms; al menos 1 campo; PUT reemplaza.
+  - Roles: listar owner/editor/viewer; clonar owner/editor (201 con el form, `anonymous: false`); plataforma solo
+    token platform. DELETE 204. `industry` filtra por coincidencia exacta; `limit` 20 por defecto, máx. 100.
+  - `createForm(orgId, input, draft?)` acepta borrador inicial (un solo insert, respeta `maxForms`).
+  - Seed `scripts/seed-templates.ts` (datos en `templates-data.ts`), upsert por título: pisa ediciones de esas 4.
+  - Pendientes: sin `audit_log` para plantillas; título no único; índices `templates { title }`/`{ industry }` (5.1).
+  - Fase 3 completa. Siguiente: Tarea 4.1.

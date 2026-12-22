@@ -98,7 +98,7 @@ como primer argumento y lo fuerzan en el filtro. `aggregate` antepone `{ $match:
 **Tests:** un documento de la org B no aparece en ningún método llamado con la org A; `aggregate` sin `$match` inicial
 igual filtra; `insertOne` sobrescribe un `orgId` que venga en el documento.
 
-### - [ ] Tarea 2.3: Solicitud de alta de organización
+### - [x] Tarea 2.3: Solicitud de alta de organización
 **Files:** `src/modules/orgs/{routes,controller,service,repository,schemas}.ts`, `tests/orgs/signup.test.ts`
 **Endpoints:** `POST /v1/org-requests` (público, con rate limit) `{ orgName, industry, contactName, contactEmail, contactPhone }`
 → crea la organización con `status: 'pending'` y límites por defecto (`maxForms: 20`, `maxResponsesPerMonth: 5000`).
@@ -320,4 +320,12 @@ se completa sin errores. Anotar la URL.
   - `updateOne` lanza error si el update toca `orgId` (incluye `$unset`/`$rename`) o es un pipeline; sin upsert.
   - `paginate`: `limit` > 100 se recorta a 100; `limit` < 1 o no entero y cursor inválido → 400.
   - `aggregate` rechaza `$lookup`, `$unionWith`, `$graphLookup`, `$out` y `$merge` (también anidados) para no saltarse el filtro por `orgId`. Si una tarea futura los necesita, añadir un método explícito que filtre también la colección destino.
-  - Siguiente: Tarea 2.3.
+- 2026-12-21: Tarea 2.3 lista (`POST /v1/org-requests`, rama `feat/org-requests`). Decisiones:
+  - Responde solo `{ id, status }`; las claves extra del body se descartan.
+  - Validación: textos con trim, 2–120 (`industry` 2–80); teléfono 7–20 caracteres (`+`, dígitos, espacios, `().-`).
+  - Email duplicado en `pending` → 409 `ORG_REQUEST_PENDING`; sin índice único, hay carrera en envíos simultáneos.
+    Pendiente para la 5.1: índice único parcial `{ contactEmail }` con `status: 'pending'` y mapear E11000 a 409.
+  - `rateLimit` (`src/shared/middlewares/rate-limit.ts`): ventana fija en memoria, `Retry-After`; un contador por app.
+  - Pendiente para la 8.2: configurar `trust proxy` en Express; sin eso, en Vercel `req.ip` es la del proxy y el
+    límite sería compartido por todos.
+  - Siguiente: Tarea 2.4.

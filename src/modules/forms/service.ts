@@ -57,7 +57,7 @@ async function loadForm(orgId: string, formId: string): Promise<WithId<Form>> {
 }
 
 /** Las condiciones solo pueden mirar campos anteriores: así no hay ciclos. */
-function assertValidFields(fields: FieldDef[]): void {
+export function assertValidFields(fields: FieldDef[]): void {
   const previous = new Set<string>();
   for (const { fieldKey, visibleIf, requiredIf } of fields) {
     if (previous.has(fieldKey)) {
@@ -78,7 +78,13 @@ function assertValidFields(fields: FieldDef[]): void {
   }
 }
 
-export async function createForm(orgId: string, input: CreateFormInput) {
+export async function createForm(
+  orgId: string,
+  input: CreateFormInput,
+  draft: DraftInput = { fields: [], settings: {} },
+) {
+  assertValidFields(draft.fields);
+  if (input.anonymous && draft.fields.some((field) => field.sensitive)) throw anonymousSensitive();
   const { maxForms } = await getOrgLimits(new ObjectId(orgId));
   const limitReached = () =>
     new AppError(403, 'LIMIT_REACHED', 'Se alcanzó el límite de formularios', { maxForms });
@@ -92,7 +98,7 @@ export async function createForm(orgId: string, input: CreateFormInput) {
     currentVersion: 0,
     closesAt: null,
     maxResponses: null,
-    draft: { fields: [], settings: {} },
+    draft,
     createdAt: now,
     updatedAt: now,
   });

@@ -17,6 +17,7 @@ import { getDb } from './shared/db.js';
 import { logger } from './shared/logger.js';
 import { publicCors, restrictedCors } from './shared/middlewares/cors.js';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error-handler.js';
+import pkg from '../package.json' with { type: 'json' };
 
 export function createApp(): Express {
   const app = express();
@@ -29,6 +30,10 @@ export function createApp(): Express {
   app.use('/v1/public', publicCors());
   app.use(['/v1', '/mcp'], restrictedCors());
   app.use(express.json({ limit: '100kb' }));
+
+  app.get('/', (_req, res) => {
+    res.json({ name: 'FormMorph API', version: pkg.version });
+  });
 
   app.get('/health', async (_req, res) => {
     try {

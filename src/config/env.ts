@@ -6,6 +6,8 @@ const key32 = z
   .base64()
   .refine((value) => Buffer.from(value, 'base64').length === 32, 'Debe ser de 32 bytes en base64');
 
+const DEV_APP_URL = 'http://localhost:5173';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   MONGODB_URI: z.string().regex(/^mongodb(\+srv)?:\/\//, 'Debe empezar con mongodb:// o mongodb+srv://'),
@@ -22,9 +24,16 @@ const envSchema = z.object({
       .map((origin) => origin.trim())
       .filter(Boolean),
   ),
+  // URL del frontend: base de los links de invitación.
+  APP_URL: z.preprocess(emptyToUndefined, z.url({ protocol: /^https?$/ }).optional()),
   UPSTASH_REDIS_REST_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   UPSTASH_REDIS_REST_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
-});
+})
+  .refine((value) => value.NODE_ENV !== 'production' || value.APP_URL !== undefined, {
+    path: ['APP_URL'],
+    message: 'Obligatoria en producción',
+  })
+  .transform((value) => ({ ...value, APP_URL: (value.APP_URL ?? DEV_APP_URL).replace(/\/+$/, '') }));
 
 export type Env = z.infer<typeof envSchema>;
 

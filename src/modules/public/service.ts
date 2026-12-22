@@ -73,7 +73,7 @@ export async function getPublicForm(slug: string) {
   };
 }
 
-/** Cifra los valores y calcula los blind index del primer campo `email` y del primer `phone`. */
+/** Cifra los valores y calcula los blind index de todos los campos `email` y `phone`. */
 function seal(
   org: WithId<Org>,
   fields: FieldDef[],
@@ -82,14 +82,16 @@ function seal(
   const present = fields.filter((field) => Object.hasOwn(values, field.fieldKey));
   if (present.length === 0) return {};
 
-  const indexes: Partial<Record<BlindIndexKind, string>> = {};
+  const indexes: Partial<Record<BlindIndexKind, string[]>> = {};
   for (const { fieldKey, type } of present) {
-    if ((type !== 'email' && type !== 'phone') || indexes[type] !== undefined) continue;
+    if (type !== 'email' && type !== 'phone') continue;
     const value = String(values[fieldKey]);
     if (type === 'phone' && !/\d/.test(value)) {
       throw invalidAnswers([{ fieldKey, code: 'INVALID', message: 'Valor inválido' }]);
     }
-    indexes[type] = blindIndex(org._id, type, value);
+    const index = blindIndex(org._id, type, value);
+    const list = (indexes[type] ??= []);
+    if (!list.includes(index)) list.push(index);
   }
 
   const dek = getOrgDek(org);

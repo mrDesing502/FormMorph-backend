@@ -169,8 +169,8 @@ describe('envío público', () => {
     });
     const sensitive = doc?.['sensitive'] as Record<string, string>;
     expect(sensitive['_bi']).toEqual({
-      email: blindIndex(form.orgId, 'email', EMAIL),
-      phone: blindIndex(form.orgId, 'phone', '50255551234'),
+      email: [blindIndex(form.orgId, 'email', EMAIL)],
+      phone: [blindIndex(form.orgId, 'phone', '50255551234')],
     });
     const org = await (await col('orgs')).findOne({ _id: new ObjectId(form.orgId) });
     const dek = getOrgDek(org as unknown as Parameters<typeof getOrgDek>[0]);
@@ -182,6 +182,40 @@ describe('envío público', () => {
     const res = await submit(form, { answers: { phone: 'abc' }, consent: { given: true } });
     expect(res.status).toBe(400);
     expect(res.body.error.details?.[0]?.fieldKey).toBe('phone');
+  });
+
+  const twoOfEach = [
+    ...sensitiveFields,
+    field('email2', 'email', { sensitive: true }),
+    field('phone2', 'phone', { sensitive: true }),
+  ];
+
+  it('indexa todos los email y teléfonos sensibles, sin repetidos', async () => {
+    const form = await publishForm(twoOfEach);
+    const answers = {
+      email: EMAIL,
+      phone: '5555-1234',
+      email2: 'ANA.Lopez@example.com',
+      phone2: '4444-0000',
+    };
+    expect((await submit(form, { answers, consent: { given: true } })).status).toBe(201);
+    const sensitive = (await stored())[0]?.['sensitive'] as Record<string, unknown>;
+    expect(sensitive['_bi']).toEqual({
+      email: [blindIndex(form.orgId, 'email', EMAIL)],
+      phone: [
+        blindIndex(form.orgId, 'phone', '55551234'),
+        blindIndex(form.orgId, 'phone', '44440000'),
+      ],
+    });
+  });
+
+  it('segundo teléfono sensible sin dígitos → 400 en ese campo', async () => {
+    const form = await publishForm(twoOfEach);
+    const answers = { phone: '5555-1234', phone2: 'abc' };
+    const res = await submit(form, { answers, consent: { given: true } });
+    expect(res.status).toBe(400);
+    expect(res.body.error.details?.[0]?.fieldKey).toBe('phone2');
+    expect(await stored()).toEqual([]);
   });
 
   it.each([undefined, { given: false }])('sin consentimiento (%o) → 400', async (consent) => {

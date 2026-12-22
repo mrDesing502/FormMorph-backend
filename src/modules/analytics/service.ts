@@ -100,14 +100,14 @@ function fieldStat(
   }
 }
 
-async function loadVersion(orgId: string, formId: Parameters<typeof findVersion>[1], v: number) {
+export async function loadVersion(orgId: string, formId: Parameters<typeof findVersion>[1], v: number) {
   const version = v > 0 ? await findVersion(orgId, formId, v) : null;
   if (!version) throw notFound('Versión no encontrada', 'VERSION_NOT_FOUND');
   return version;
 }
 
 /** El segmento solo puede mirar campos no sensibles de la versión, con valores de su tipo. */
-function segmentFilter(segment: Condition, fields: FieldDef[]) {
+export function segmentFilter(segment: Condition, fields: FieldDef[]) {
   const usable = new Map(fields.filter((f) => !f.sensitive).map((f) => [f.fieldKey, f]));
   const match = segmentToMatch(segment);
   const target =

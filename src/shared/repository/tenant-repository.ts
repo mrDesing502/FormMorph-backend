@@ -4,6 +4,7 @@ import {
   type DeleteResult,
   type Document,
   type Filter,
+  type FindCursor,
   type FindOptions,
   type OptionalUnlessRequiredId,
   type UpdateFilter,
@@ -73,6 +74,16 @@ export class TenantRepository<T extends Document> {
   async findOne(orgId: OrgId, filter: Filter<T>, options?: FindOptions): Promise<WithId<T> | null> {
     const collection = await this.collection();
     return collection.findOne(this.scope(orgId, filter), options);
+  }
+
+  /** Para recorrer muchos documentos por lotes, sin cargarlos todos en memoria. */
+  async cursor(
+    orgId: OrgId,
+    filter: Filter<T>,
+    options?: FindOptions,
+  ): Promise<FindCursor<WithId<T>>> {
+    const collection = await this.collection();
+    return collection.find(this.scope(orgId, filter), options);
   }
 
   /** Cuenta en la base, sin traer documentos. */

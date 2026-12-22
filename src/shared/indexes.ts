@@ -30,6 +30,7 @@ const INDEXES: IndexDefinition[] = [
     key: { contactEmail: 1 },
     options: { unique: true, partialFilterExpression: { status: 'pending' } },
   },
+  { collection: 'segments', key: { orgId: 1, formId: 1 } },
   { collection: 'templates', key: { industry: 1 } },
 ];
 

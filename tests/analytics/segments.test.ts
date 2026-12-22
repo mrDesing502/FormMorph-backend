@@ -1,11 +1,17 @@
+import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { segmentToMatch } from '../../src/modules/analytics/segment-to-match.js';
 import type { Condition } from '../../src/modules/forms/field-types.js';
 import { evaluate } from '../../src/modules/responses/conditions.js';
+import { ensureIndexes } from '../../src/shared/indexes.js';
 import { clearDb, startTestDb, stopTestDb } from '../helpers/db.js';
+import { setupOrg } from '../helpers/forms.js';
 import { col } from '../helpers/members.js';
 
-beforeAll(startTestDb);
+beforeAll(async () => {
+  await startTestDb();
+  await ensureIndexes();
+});
 afterAll(stopTestDb);
 beforeEach(clearDb);
 
@@ -90,5 +96,111 @@ describe('segmentToMatch', () => {
     expect(() => segmentToMatch(input as unknown as Condition)).toThrow(
       expect.objectContaining({ status: 400, code: 'INVALID_SEGMENT' }),
     );
+  });
+});
+
+const pro: Condition = { fieldKey: 'plan', op: 'eq', value: 'pro' };
+const badSegments = [
+  { fieldKey: '$where', op: 'eq', value: 'x' },
+  { fieldKey: 'a.b', op: 'eq', value: 'x' },
+  { $expr: {} },
+  { fieldKey: 'missing', op: 'answered' },
+  { fieldKey: 'email', op: 'answered' },
+  { fieldKey: 'age', op: 'eq', value: 'veinte' },
+];
+
+describe('segmentos guardados', () => {
+  it('guarda y lista, aislado por organización y paginado', async () => {
+    const org = await setupOrg();
+    const other = await setupOrg();
+    const form = await org.form();
+    const second = await org.form();
+    const save = (formId: string, name: string, headers = org.editor.headers) =>
+      request(org.app).post('/v1/segments').set(headers).send({ name, formId, segment: pro });
+
+    const a = await save(form.id, 'A').expect(201);
+    expect(a.body).toMatchObject({ name: 'A', formId: form.id, segment: pro });
+    await save(form.id, 'B', org.owner.headers).expect(201);
+    await save(second.id, 'C').expect(201);
+    await save(form.id, 'X', org.viewer.headers).expect(403);
+    await save(form.id, 'X', other.owner.headers).expect(404);
+
+    const list = async (query: object, headers = org.viewer.headers) => {
+      const res = await request(org.app).get('/v1/segments').query(query).set(headers).expect(200);
+      const body = res.body as { items: { name: string }[]; nextCursor: string | null };
+      return { names: body.items.map((item) => item.name), cursor: body.nextCursor };
+    };
+    expect((await list({})).names).toEqual(['C', 'B', 'A']);
+    const first = await list({ formId: form.id, limit: 1 });
+    expect(first.names).toEqual(['B']);
+    expect((await list({ formId: form.id, cursor: first.cursor })).names).toEqual(['A']);
+    expect((await list({}, other.owner.headers)).names).toEqual([]);
+    await request(org.app)
+      .get('/v1/segments')
+      .query({ formId: form.id })
+      .set(other.owner.headers)
+      .expect(404);
+  });
+
+  it('valida nombre y segmento', async () => {
+    const org = await setupOrg();
+    const form = await org.form();
+    const post = (body: object) =>
+      request(org.app).post('/v1/segments').set(org.owner.headers).send(body);
+
+    for (const segment of badSegments) {
+      const res = await post({ name: 'S', formId: form.id, segment }).expect(400);
+      expect(res.body).toMatchObject({ error: { code: 'INVALID_SEGMENT' } });
+    }
+    await post({ name: 'S', formId: form.id }).expect(400);
+    for (const name of ['', '   ', 'x'.repeat(121)]) {
+      await post({ name, formId: form.id, segment: pro }).expect(400);
+    }
+    expect(await (await col('segments')).countDocuments()).toBe(0);
+  });
+});
+
+describe('POST /v1/forms/:id/segments/preview', () => {
+  const answers = (plan: string) => ({ name: 'Ana', plan, email: 'a@example.com' });
+
+  it('devuelve el conteo y las estadísticas del segmento', async () => {
+    const org = await setupOrg();
+    const other = await setupOrg();
+    const form = await org.form();
+    await form.submit(answers('pro'));
+    await form.submit(answers('pro'), false);
+    await form.submit(answers('free'));
+    const url = `/v1/forms/${form.id}/segments/preview`;
+
+    const res = await request(org.app)
+      .post(url)
+      .set(org.viewer.headers)
+      .send({ segment: pro })
+      .expect(200);
+    expect(res.body).toMatchObject({
+      count: 2,
+      stats: { total: 2, fields: { plan: { counts: { pro: 2, free: 0 } } } },
+    });
+    expect(JSON.stringify(res.body)).not.toContain('a@example.com');
+
+    await request(org.app).post(url).set(other.owner.headers).send({ segment: pro }).expect(404);
+    for (const segment of badSegments) {
+      await request(org.app).post(url).set(org.owner.headers).send({ segment }).expect(400);
+    }
+  });
+
+  it('en anónimo no publica grupos de menos de 5', async () => {
+    const org = await setupOrg();
+    const form = await org.form({
+      anonymous: true,
+      fields: [{ fieldKey: 'plan', type: 'single_choice', label: 'Plan', options: ['free', 'pro'] }],
+    });
+    await form.submit({ plan: 'pro' });
+    const res = await request(org.app)
+      .post(`/v1/forms/${form.id}/segments/preview`)
+      .set(org.owner.headers)
+      .send({ segment: pro })
+      .expect(200);
+    expect(res.body).toMatchObject({ count: 0, stats: { suppressed: true } });
   });
 });

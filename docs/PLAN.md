@@ -239,7 +239,7 @@ Un solo `aggregate` con `$facet`. Si el form es anónimo, se omite cualquier gru
 publicar la v2 no cambia las estadísticas de la v1; el resultado no contiene ninguna clave de `sensitive`;
 en un form anónimo, una opción con 3 respuestas no aparece.
 
-### - [ ] Tarea 5.3: Segmentos, guardado y exportación de contactos
+### - [x] Tarea 5.3: Segmentos, guardado y exportación de contactos
 **Files:** `src/modules/analytics/segment-to-match.ts`, `src/modules/segments/*`, `src/modules/exports/*`,
 `tests/analytics/segments.test.ts`
 **Interfaces (produce):** `segmentToMatch(cond: Condition): Filter`, que mapea a `answers.<fieldKey>` con la lista
@@ -462,3 +462,17 @@ se completa sin errores. Anotar la URL.
   - Pendientes (anonimato): los grupos ocultos pueden deducirse restando del total o comparando segmentos/fechas; los
     límites de los rangos de `number` son valores reales. La 5.3 (preview de segmentos) debe reutilizar `getFormStats`.
   - Siguiente: Tarea 5.3.
+- 2026-12-21: Tarea 5.3 lista (segmentos, preview y exportación CSV, rama `feat/segments-export`). Decisiones:
+  - Segmentos: se validan contra la versión actual (sin publicar → 404 `VERSION_NOT_FOUND`); `GET` con `formId`
+    opcional. `name` 1–120. Sin `segment` en el cuerpo → 400 `VALIDATION_ERROR`.
+  - Preview `{ count, stats }` usa `getFormStats`: en anónimo con menos de 5, `count: 0` y `suppressed`.
+  - Export: una sola versión (`version` o la actual); columnas `id`, `submittedAt` y todos sus campos (sensibles
+    descifrados), con los `fieldKey` como cabecera. Celdas siempre entre comillas; `'` ante `= + - @`, tab o CR
+    (también teléfonos `+52…`; los números reales no).
+  - Anónimo → 400 `ANONYMOUS_FORM`. Más de 50 000 filas → 413 `EXPORT_TOO_LARGE` (no se trunca).
+  - Audit `responses.export` antes de enviar, con `count` y `segment` sin valores libres (solo opciones,
+    sí/no, `scale` y `nps`).
+  - Pendientes: el CSV no lleva BOM (Excel puede romper acentos); sin borrar/editar segmentos; un fallo a media
+    descarga solo corta la conexión; rol del token sin revisar membresía (igual que `reveal`); un formulario con un
+    campo `id` repite esa cabecera.
+  - Fase 5 completa. Siguiente: Tarea 6.1.

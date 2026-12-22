@@ -28,7 +28,7 @@ export const getUserMemberships = (userId: ObjectId): Promise<WithId<Membership>
   findMembershipsByUser(userId);
 
 // El JWT dura 15 min: un owner ya eliminado no debe poder seguir cambiando miembros.
-async function assertStillOwner(orgId: OrgId, userId: string): Promise<void> {
+export async function assertStillOwner(orgId: OrgId, userId: string): Promise<void> {
   const membership = OBJECT_ID_HEX.test(userId)
     ? await findMembership(orgId, new ObjectId(userId))
     : null;

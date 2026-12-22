@@ -1,4 +1,5 @@
 import type { ObjectId } from 'mongodb';
+import { getDb } from '../../shared/db.js';
 import { TenantRepository, type OrgId } from '../../shared/repository/tenant-repository.js';
 import type { TokenKind } from '../../shared/context.js';
 
@@ -24,4 +25,9 @@ export async function insertAuditEntry(
   entry: Omit<AuditEntry, 'orgId'>,
 ): Promise<void> {
   await auditLog.insertOne(orgId, entry);
+}
+
+/** Acciones de plataforma que no recaen sobre ninguna organización: van sin `orgId`. */
+export async function insertPlatformAuditEntry(entry: Omit<AuditEntry, 'orgId'>): Promise<void> {
+  await (await getDb()).collection('audit_log').insertOne({ ...entry });
 }

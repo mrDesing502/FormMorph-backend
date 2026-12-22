@@ -34,6 +34,8 @@ const INDEXES: IndexDefinition[] = [
   },
   { collection: 'segments', key: { orgId: 1, formId: 1 } },
   { collection: 'templates', key: { industry: 1 } },
+  { collection: 'api_keys', key: { hash: 1 }, options: unique },
+  { collection: 'api_keys', key: { orgId: 1, createdAt: -1 } },
 ];
 
 /**

@@ -118,7 +118,7 @@ Cada acción se escribe en `audit_log`.
 veces → 409; un usuario de organización contra `/v1/platform/*` → 401; se escribe la entrada en `audit_log`.
 **Script:** `npm run seed:superadmin` lee `SUPERADMIN_EMAIL`/`SUPERADMIN_PASSWORD` y muestra en consola el URI otpauth una sola vez.
 
-### - [ ] Tarea 2.5: Activación, login de organización e invitaciones
+### - [x] Tarea 2.5: Activación, login de organización e invitaciones
 **Files:** `src/modules/auth/*`, `src/modules/members/*`, `tests/auth/activation.test.ts`
 **Endpoints:** `POST /v1/invites/:token/accept { name, password }` crea el usuario y la membresía;
 `POST /v1/auth/login`; `POST /v1/members/invites { role }` (solo owner) → `{ url }`; `GET /v1/members`;
@@ -340,3 +340,17 @@ se completa sin errores. Anotar la URL.
   - Pendientes: no se puede regenerar la invitación del owner si vence (72 h); un código TOTP puede reutilizarse dentro
     de su ventana; índice único `platform_users { email }` para la 5.1.
   - Siguiente: Tarea 2.5.
+- 2026-12-21: Tarea 2.5 lista (activación, login de organización y miembros, rama `feat/org-auth-members`). Decisiones:
+  - La invitación no guarda email: `accept` recibe `{ name, email, password }` (mín. 12) y responde 201 `{ userId }`;
+    el token se obtiene luego con el login.
+  - Token inexistente o usado → 410 `INVITE_INVALID`; vencido → 410 `INVITE_EXPIRED`; org no activa → 403 sin consumirla.
+  - Un usuario puede estar en varias orgs: con un email ya registrado, `accept` exige su contraseña (si no → 401);
+    si ya es miembro → 409 `ALREADY_MEMBER`.
+  - Login `{ email, password, orgId? }`: con varias membresías y sin `orgId` → 400 `ORG_REQUIRED` (`details.orgIds`);
+    org `suspended` → 403 `ORG_SUSPENDED`, otra no activa → 403 `ORG_NOT_ACTIVE`.
+  - El owner solo invita `editor`/`viewer` (spec 5.1). Invitar y borrar comprueban que el actor siga siendo owner.
+  - `ipEmailKey` pasó a `rate-limit.ts`; `createInvite` ahora devuelve también `id`.
+  - Pendientes: índices únicos `users { email }` y `memberships { orgId, userId }` para la 5.1 (hoy dos invitaciones
+    simultáneas con el mismo email duplican el usuario); `requireAuth` no revisa membresía ni estado de la org (un
+    token sigue leyendo hasta 15 min tras borrar o suspender); no hay recuperación de contraseña.
+  - Siguiente: Tarea 3.1.

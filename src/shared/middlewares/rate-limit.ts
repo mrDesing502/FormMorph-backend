@@ -1,10 +1,20 @@
 import type { Request, RequestHandler } from 'express';
+import { z } from 'zod';
 import { AppError } from '../errors.js';
 
 export interface RateLimitOptions {
   windowMs: number;
   max: number;
   key?: (req: Request) => string;
+}
+
+const emailBodySchema = z.object({ email: z.string() });
+
+/** Clave IP + email para endpoints que comprueban contraseñas. */
+export function ipEmailKey(req: Request): string {
+  const body = emailBodySchema.safeParse(req.body);
+  const email = body.success ? body.data.email.trim().toLowerCase().slice(0, 254) : '';
+  return `${req.ip ?? 'unknown'}|${email}`;
 }
 
 interface Window {

@@ -1,5 +1,12 @@
+import type { ObjectId } from 'mongodb';
 import { AppError } from '../../shared/errors.js';
-import { existsPendingByEmail, insertOrg, type OrgLimits, type OrgStatus } from './repository.js';
+import {
+  existsPendingByEmail,
+  findOrgStatus,
+  insertOrg,
+  type OrgLimits,
+  type OrgStatus,
+} from './repository.js';
 import type { OrgRequestInput } from './schemas.js';
 
 const DEFAULT_LIMITS: OrgLimits = { maxForms: 20, maxResponsesPerMonth: 5000 };
@@ -18,4 +25,13 @@ export async function requestOrg(input: OrgRequestInput): Promise<{ id: string; 
     createdAt: new Date(),
   });
   return { id, status };
+}
+
+export async function assertOrgActive(orgId: ObjectId): Promise<void> {
+  const status = await findOrgStatus(orgId);
+  if (status === 'active') return;
+  if (status === 'suspended') {
+    throw new AppError(403, 'ORG_SUSPENDED', 'La organización está suspendida');
+  }
+  throw new AppError(403, 'ORG_NOT_ACTIVE', 'La organización no está activa');
 }

@@ -77,3 +77,8 @@ export async function updateOrgLimits(
   );
   return orgs.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' });
 }
+
+export async function findOrgStatus(id: ObjectId): Promise<OrgStatus | null> {
+  const orgs = await collection();
+  return (await orgs.findOne({ _id: id }, { projection: { status: 1 } }))?.status ?? null;
+}

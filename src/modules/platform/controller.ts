@@ -11,6 +11,7 @@ import {
   setOrgLimits,
   suspendOrg,
 } from './service.js';
+import { getPlatformStats } from './stats.service.js';
 
 const paramsSchema = z.object({ id: z.string() });
 
@@ -27,6 +28,10 @@ export const platformLogin: RequestHandler = async (req, res) => {
 
 export const listPlatformOrgs: RequestHandler = async (req, res) => {
   res.json(await getOrgs(listOrgsSchema.parse(req.query)));
+};
+
+export const platformStats: RequestHandler = async (_req, res) => {
+  res.json(await getPlatformStats());
 };
 
 export const approve: RequestHandler = async (req, res) => {

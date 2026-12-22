@@ -16,6 +16,8 @@ const INDEXES: IndexDefinition[] = [
   { collection: 'responses', key: { orgId: 1, 'sensitive._bi.phone': 1 } },
   { collection: 'responses', key: { orgId: 1, submittedAt: 1 } },
   { collection: 'responses', key: { orgId: 1, formId: 1, fingerprintHash: 1, submittedAt: 1 } },
+  // Estadísticas de plataforma: rango de fechas sin filtrar por org.
+  { collection: 'responses', key: { submittedAt: 1 } },
   { collection: 'forms', key: { slug: 1 }, options: unique },
   { collection: 'form_versions', key: { formId: 1, version: 1 }, options: unique },
   { collection: 'invites', key: { tokenHash: 1 }, options: unique },

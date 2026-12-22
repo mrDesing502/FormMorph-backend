@@ -26,6 +26,7 @@ const EXPECTED: Record<string, string[]> = {
     'orgId,sensitive._bi.phone',
     'orgId,submittedAt',
     'orgId,formId,fingerprintHash,submittedAt',
+    'submittedAt',
   ],
   forms: ['slug'],
   form_versions: ['formId,version'],

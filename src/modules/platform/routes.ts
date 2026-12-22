@@ -5,6 +5,7 @@ import {
   approve,
   listPlatformOrgs,
   platformLogin,
+  platformStats,
   reactivate,
   reject,
   suspend,
@@ -30,6 +31,7 @@ export function platformRouter(): Router {
   orgs.post('/:id/reactivate', reactivate);
   orgs.patch('/:id/limits', updateLimits);
   router.use('/orgs', orgs);
+  router.get('/stats', requireAuth('platform'), platformStats);
 
   return router;
 }

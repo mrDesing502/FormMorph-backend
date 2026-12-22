@@ -1,6 +1,7 @@
 import { ObjectId, type WithId } from 'mongodb';
 import { blindIndex, fingerprint, type BlindIndexKind } from '../../shared/crypto/blind-index.js';
 import { encryptValue, getOrgDek } from '../../shared/crypto/envelope.js';
+import { monthStart } from '../../shared/dates.js';
 import { AppError, badRequest, gone, notFound } from '../../shared/errors.js';
 import type { FieldDef } from '../forms/field-types.js';
 import { findFormBySlug, findVersion, type Form } from '../forms/repository.js';
@@ -31,9 +32,6 @@ const limitReached = () => gone('El formulario alcanzó su cupo de respuestas', 
 
 const invalidAnswers = (errors: FieldError[]) =>
   badRequest('Respuestas inválidas', errors, 'VALIDATION_ERROR');
-
-/** Inicio del mes en UTC. */
-const monthStart = (now: Date) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
 
 /** `extra`: 0 antes de guardar (no queda sitio), 1 después (se pasó por una carrera). */
 async function isOverQuota(form: WithId<Form>, org: WithId<Org>, extra: 0 | 1): Promise<boolean> {

@@ -4,7 +4,9 @@ import { getDb } from '../../shared/db.js';
 export interface PlatformUser {
   email: string;
   passwordHash: string;
+  /** Cifrado con la KEK de `kekVersion`. */
   totpSecret: string;
+  kekVersion: number;
   createdAt: Date;
 }
 

@@ -130,7 +130,7 @@ invitar; no se puede borrar al último owner.
 
 ## Fase 3 — Cifrado y formularios versionados
 
-### - [ ] Tarea 3.1: Envelope encryption y blind index
+### - [x] Tarea 3.1: Envelope encryption y blind index
 **Files:** `src/shared/crypto/envelope.ts`, `src/shared/crypto/blind-index.ts`, `tests/shared/crypto.test.ts`
 **Interfaces (produce):**
 - `generateOrgDek(): { encryptedDek: string, kekVersion: number }` (se llama al aprobar la org; modificar la Tarea 2.4).
@@ -354,3 +354,10 @@ se completa sin errores. Anotar la URL.
     simultáneas con el mismo email duplican el usuario); `requireAuth` no revisa membresía ni estado de la org (un
     token sigue leyendo hasta 15 min tras borrar o suspender); no hay recuperación de contraseña.
   - Siguiente: Tarea 3.1.
+- 2026-12-21: Tarea 3.1 lista (envelope encryption y blind index, rama `feat/envelope-encryption`). Decisiones:
+  - `KEK_VERSION` es la versión de `KEK_CURRENT`; `KEK_PREVIOUS` es `KEK_VERSION - 1`; otra versión → 500 `KEK_UNAVAILABLE`.
+  - El DEK se genera y guarda en la misma operación que `pending → active`; caché por `orgId` (se invalida si cambia).
+  - `totpSecret` se cifra con la KEK (`sealWithKek`/`openWithKek`) + `kekVersion`; solo se descifra tras validar la contraseña.
+  - Blind index: HMAC de `[orgId, kind, valor normalizado]` en base64url; valor vacío → 400. Fallo de descifrado → 500 `DECRYPTION_FAILED`.
+  - Pendientes: sin AAD en AES-GCM (valorar `orgId`/campo como AAD en la 8.1); sin script de re-cifrado para rotar la KEK;
+    orgs aprobadas antes de la 3.1 no tienen DEK y un superadmin con `totpSecret` en claro da 500 (re-sembrar).

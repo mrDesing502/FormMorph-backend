@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createSuperadmin } from '../../src/modules/platform/service.js';
 import { signAccessToken } from '../../src/shared/auth/jwt.js';
+import { getOrgDek, openWithKek } from '../../src/shared/crypto/envelope.js';
 import { getDb } from '../../src/shared/db.js';
 import { clearDb, startTestDb, stopTestDb } from '../helpers/db.js';
 
@@ -69,6 +70,12 @@ describe('seed del superadmin', () => {
     expect(uri).toMatch(/^otpauth:\/\/totp\//);
     const saved = await (await col('platform_users')).findOne({ email: EMAIL });
     expect(saved?.passwordHash).toMatch(/^scrypt\$/);
+    const { secret } = URI.parse(uri ?? '') as TOTP;
+    expect(saved?.totpSecret).toMatch(/^v1\./);
+    expect(JSON.stringify(saved)).not.toContain(secret.base32);
+    expect(openWithKek(saved?.totpSecret as string, saved?.kekVersion as number)).toBe(
+      secret.base32,
+    );
 
     expect(await createSuperadmin(EMAIL, 'otra-clave-distinta')).toBeNull();
     const users = await (await col('platform_users')).find().toArray();
@@ -190,6 +197,24 @@ describe('/v1/platform/orgs', () => {
       resourceId: id,
     });
     expect(log[0]?.at).toBeInstanceOf(Date);
+  });
+
+  it('aprobar guarda la DEK cifrada y no la devuelve', async () => {
+    const id = await insertOrg();
+
+    const res = await api('post', `/${id}/approve`);
+
+    expect(Object.keys(res.body)).toEqual(['ownerInviteUrl']);
+    const org = await (await col('orgs')).findOne({ _id: new ObjectId(id) });
+    expect(org?.kekVersion).toBe(1);
+    expect(org?.encryptedDek).toMatch(/^v1\./);
+    expect(
+      getOrgDek({
+        _id: id,
+        encryptedDek: org?.encryptedDek as string,
+        kekVersion: org?.kekVersion as number,
+      }),
+    ).toHaveLength(32);
   });
 
   it('aprobar dos veces responde 409 y no crea otra invitación', async () => {

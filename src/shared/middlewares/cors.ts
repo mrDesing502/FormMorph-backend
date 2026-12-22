@@ -6,7 +6,7 @@ const PUBLIC_PATH = /^\/v1\/public(\/|$)/i;
 
 /** Formularios embebibles en cualquier sitio: abierto y sin credenciales. */
 export function publicCors(): RequestHandler {
-  return cors({ origin: '*' });
+  return cors({ origin: '*', exposedHeaders: ['Retry-After'] });
 }
 
 /**
@@ -14,7 +14,10 @@ export function publicCors(): RequestHandler {
  * para no pisar las cabeceras de `publicCors()`.
  */
 export function restrictedCors(): RequestHandler {
-  const restricted = cors({ origin: env.CORS_ORIGINS });
+  const restricted = cors({
+    origin: env.CORS_ORIGINS,
+    exposedHeaders: ['Retry-After', 'Content-Disposition'],
+  });
   return (req, res, next) => {
     if (PUBLIC_PATH.test(req.baseUrl + req.path)) {
       next();

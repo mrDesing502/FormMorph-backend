@@ -70,7 +70,7 @@ mongodb-memory-server.
 un `AppError` lanzado en una ruta → su status y su `code`.
 **Verificar:** `npm run typecheck && npm run lint && npx vitest run --reporter=dot | tail -5` en verde.
 
-### - [ ] Tarea 1.2: Deploy de prueba en Vercel
+### - [x] Tarea 1.2: Deploy de prueba en Vercel
 **Pasos:** enlazar el proyecto (`vercel link`), conectar MongoDB Atlas desde el Marketplace (región de EE. UU. igual a la
 de las Functions, p. ej. `iad1`), cargar las variables de `.env.example` en Preview/Production, `vercel deploy`.
 **Verificar:** `curl -s <preview-url>/health` devuelve `db: 'up'`. Anotar la URL en la Bitácora.
@@ -554,3 +554,14 @@ se completa sin errores. Anotar la URL.
   - Índices creados y 4 plantillas cargadas en Atlas (`formmorph`).
   - Pendiente: seed del superadmin (contraseña del usuario), smoke test completo y marcar la 8.2; `APP_URL` y
     `CORS_ORIGINS` siguen en `http://localhost:5173` hasta que exista el frontend.
+- 2026-12-22: Revisión completa del plan contra el código (`npm run check` en verde, 314 tests). 1.2 marcada: preview y
+  producción con `/health` db up; Functions en `iad1` (región de Atlas aún sin confirmar). La 8.2 sigue abierta:
+  - Falta: confirmar o ejecutar el seed del superadmin en producción, smoke test completo, respaldar la KEK y borrar
+    `.env.production.local`.
+  - Hueco del spec 5.6 (derecho al olvido): `erase` no encuentra a una persona por un segundo campo email/teléfono
+    sensible, porque `_bi` solo indexa el primero de cada tipo. Corregido en `fix/erase-blind-index`: `_bi.email` y
+    `_bi.phone` son arrays con todos los campos. Las respuestas anteriores no tienen indexado el segundo (sin backfill).
+  - Hueco funcional: si la invitación del owner vence (72 h), no hay forma de regenerarla. Corregido en
+    `feat/owner-invite-renewal`: `POST /v1/platform/orgs/:id/owner-invite` (solo org activa y sin owner; si no, 409);
+    anula las anteriores. Dos regeneraciones simultáneas pueden anularse entre sí: repetir.
+  - `main` revirtió el PR #27 (PR #29): un merge normal de `dev` no lo reaplica; para recuperarlo hay que revertir el revert.

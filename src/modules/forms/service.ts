@@ -7,6 +7,7 @@ import {
   countOpenForms,
   deleteForm,
   findForm,
+  hasSensitiveVersion,
   insertForm,
   pageForms,
   updateForm,
@@ -23,9 +24,9 @@ const newSlug = () =>
 
 const formNotFound = () => notFound('Formulario no encontrado');
 
-const formArchived = () => new AppError(409, 'FORM_ARCHIVED', 'El formulario está archivado');
+export const formArchived = () => new AppError(409, 'FORM_ARCHIVED', 'El formulario está archivado');
 
-const anonymousSensitive = () =>
+export const anonymousSensitive = () =>
   badRequest(
     'Un formulario anónimo no admite campos sensibles',
     undefined,
@@ -50,7 +51,7 @@ function toSummary(form: WithId<Form>) {
 
 const toDetail = (form: WithId<Form>) => ({ ...toSummary(form), draft: form.draft });
 
-async function loadForm(orgId: string, formId: string): Promise<WithId<Form>> {
+export async function loadForm(orgId: string, formId: string): Promise<WithId<Form>> {
   const form = OBJECT_ID_HEX.test(formId) ? await findForm(orgId, new ObjectId(formId)) : null;
   if (!form) throw formNotFound();
   return form;
@@ -132,10 +133,13 @@ export async function saveDraft(orgId: string, formId: string, draft: DraftInput
 }
 
 export async function patchForm(orgId: string, formId: string, input: UpdateFormInput) {
-  const { _id } = await loadForm(orgId, formId);
+  const { _id, currentVersion } = await loadForm(orgId, formId);
+  const toAnonymous = input.anonymous === true;
+  if (toAnonymous && (await hasSensitiveVersion(orgId, _id))) throw anonymousSensitive();
+  // `currentVersion` en el filtro: una publicación cruzada obliga a repetir la comprobación.
   const filter: Filter<Form> = {
     status: { $ne: 'archived' },
-    ...(input.anonymous === true ? { 'draft.fields.sensitive': { $ne: true } } : {}),
+    ...(toAnonymous ? { 'draft.fields.sensitive': { $ne: true }, currentVersion } : {}),
   };
   const changes = Object.fromEntries(
     Object.entries(input).filter(([, value]) => value !== undefined),
@@ -145,7 +149,11 @@ export async function patchForm(orgId: string, formId: string, input: UpdateForm
   });
   if (!saved) {
     const current = await loadForm(orgId, formId);
-    throw current.status === 'archived' ? formArchived() : anonymousSensitive();
+    if (current.status === 'archived') throw formArchived();
+    if (current.currentVersion !== currentVersion) {
+      throw new AppError(409, 'VERSION_CONFLICT', 'Se publicó una versión a la vez; reintenta');
+    }
+    throw anonymousSensitive();
   }
   return getForm(orgId, formId);
 }

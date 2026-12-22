@@ -5,6 +5,7 @@ import {
   type Page,
   type PageParams,
 } from '../../shared/repository/tenant-repository.js';
+import type { FieldDef } from './field-types.js';
 import type { DraftInput } from './schemas.js';
 
 export type FormStatus = 'draft' | 'published' | 'archived';
@@ -55,4 +56,53 @@ export async function updateForm(
   update: UpdateFilter<Form>,
 ): Promise<boolean> {
   return (await forms.updateOne(orgId, { ...filter, _id: id }, update)).matchedCount === 1;
+}
+
+/** Inmutable: una versión publicada nunca se actualiza. */
+export interface FormVersion {
+  orgId: ObjectId;
+  formId: ObjectId;
+  version: number;
+  fields: FieldDef[];
+  jsonSchema: object;
+  settings: DraftInput['settings'];
+  publishedAt: Date;
+  publishedBy: ObjectId;
+}
+
+const versions = new TenantRepository<FormVersion>('form_versions');
+
+export const insertVersion = (
+  orgId: OrgId,
+  version: Omit<FormVersion, 'orgId'>,
+): Promise<WithId<FormVersion>> => versions.insertOne(orgId, version);
+
+export async function findLastVersion(
+  orgId: OrgId,
+  formId: ObjectId,
+): Promise<WithId<FormVersion> | null> {
+  const [last] = await versions.find(orgId, { formId }, { sort: { version: -1 }, limit: 1 });
+  return last ?? null;
+}
+
+export const findVersion = (
+  orgId: OrgId,
+  formId: ObjectId,
+  version: number,
+): Promise<WithId<FormVersion> | null> => versions.findOne(orgId, { formId, version });
+
+export async function hasSensitiveVersion(orgId: OrgId, formId: ObjectId): Promise<boolean> {
+  const filter = { formId, 'fields.sensitive': true };
+  return (await versions.findOne(orgId, filter, { projection: { _id: 1 } })) !== null;
+}
+
+export const pageVersions = (
+  orgId: OrgId,
+  formId: ObjectId,
+  page: PageParams,
+): Promise<Page<FormVersion>> => versions.paginate(orgId, { formId }, page);
+
+/** Solo para deshacer una publicación que no llegó a completarse. */
+export async function deleteVersion(orgId: OrgId, id: ObjectId): Promise<void> {
+  await versions.deleteMany(orgId, { _id: id });
 }

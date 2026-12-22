@@ -153,7 +153,7 @@ distinta org da distinto índice; un DEK cifrado con la KEK previa sigue descifr
 **Tests:** `fieldKey` duplicado → 400; una condición que apunta a un campo inexistente o posterior → 400;
 `anonymous: true` con un campo `sensitive` → 400; pasar `maxForms` → 403 `LIMIT_REACHED`.
 
-### - [ ] Tarea 3.3: Publicar versión inmutable y generar JSON Schema
+### - [x] Tarea 3.3: Publicar versión inmutable y generar JSON Schema
 **Files:** `src/modules/forms/publish.service.ts`, `src/modules/forms/json-schema.ts`, `tests/forms/publish.test.ts`
 **Interfaces (produce):** `buildJsonSchema(fields: FieldDef[]): object` (todas las propiedades opcionales; la
 obligatoriedad la decide el evaluador de la Tarea 4.1); `publish(orgId, formId, userId): Promise<{ version }>`.
@@ -371,3 +371,14 @@ se completa sin errores. Anotar la URL.
   - Los archivados NO cuentan para `maxForms` (no hay desarchivar ni borrar).
   - Pendientes: `anonymous` solo se compara con el draft (revisar en la 3.3/4.2 contra versiones publicadas);
     compatibilidad `op`/`value` con el tipo del campo → 4.1; índice único de `slug` → 5.1.
+- 2026-12-21: Tarea 3.3 lista (publicar versión y JSON Schema, rama `feat/forms-publish`). Decisiones:
+  - Publish 201 `{ version }`; lista `{ items: [{ id, version, publishedAt, publishedBy }], nextCursor }`; el detalle
+    añade `fields`, `jsonSchema` y `settings` (el `consentText` se versiona: la 4.2 debe leerlo de la versión).
+  - Códigos: 400 `NO_FIELDS`, `ANONYMOUS_SENSITIVE_FIELD`; 409 `FORM_ARCHIVED`, `VERSION_CONFLICT` (E11000 o carrera).
+  - El form pasa a `status: 'published'` con `currentVersion` (`$max`). Si se archiva o pasa a anónimo durante la
+    publicación, se borra la versión recién insertada (compensación con `deleteMany`, nunca update).
+  - `PATCH anonymous:true` → 400 si el draft o alguna versión publicada tiene `sensitive`.
+  - JSON Schema: sin `required`, `additionalProperties: false`; `scale`/`nps` integer; `date` con `format: date`;
+    `multi_choice` array con `uniqueItems`.
+  - Índices en `src/shared/indexes.ts` + `npm run db:indexes` (único `form_versions { formId, version }`).
+  - Pendientes: `ensureIndexes()` no se llama al arrancar (5.1); la carrera PATCH/publish no tiene test.

@@ -14,6 +14,8 @@ export interface Org extends OrgRequestInput {
   limits: OrgLimits;
   createdAt: Date;
   rejectionReason?: string;
+  /** Días que se conservan las respuestas; sin valor, no se borran. */
+  retentionDays?: number;
   /** DEK cifrada con la KEK; se genera al aprobar. */
   encryptedDek?: string;
   kekVersion?: number;
@@ -94,4 +96,23 @@ export async function findOrgStatus(id: ObjectId): Promise<OrgStatus | null> {
 export async function findOrgLimits(id: ObjectId): Promise<OrgLimits | null> {
   const orgs = await collection();
   return (await orgs.findOne({ _id: id }, { projection: { limits: 1 } }))?.limits ?? null;
+}
+
+export async function setRetentionDays(id: ObjectId, days: number | null): Promise<boolean> {
+  const orgs = await collection();
+  const update =
+    days === null
+      ? { $unset: { retentionDays: true as const } }
+      : { $set: { retentionDays: days } };
+  return (await orgs.updateOne({ _id: id }, update)).matchedCount === 1;
+}
+
+export async function findOrgsWithRetention(): Promise<{ _id: ObjectId; retentionDays: number }[]> {
+  const orgs = await collection();
+  const found = await orgs
+    .find({ retentionDays: { $gte: 1 } }, { projection: { retentionDays: 1 } })
+    .toArray();
+  return found.flatMap(({ _id, retentionDays }) =>
+    retentionDays === undefined ? [] : [{ _id, retentionDays }],
+  );
 }

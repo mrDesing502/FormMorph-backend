@@ -7,6 +7,7 @@ import { formsRouter } from './modules/forms/routes.js';
 import { membersRouter } from './modules/members/routes.js';
 import { orgsRouter } from './modules/orgs/routes.js';
 import { platformRouter } from './modules/platform/routes.js';
+import { publicRouter } from './modules/public/routes.js';
 import { platformTemplatesRouter, templatesRouter } from './modules/templates/routes.js';
 import { getDb } from './shared/db.js';
 import { logger } from './shared/logger.js';
@@ -30,6 +31,7 @@ export function createApp(): Express {
     }
   });
 
+  app.use('/v1/public', publicRouter());
   app.use('/v1', orgsRouter());
   app.use('/v1', authRouter());
   app.use('/v1/forms', formsRouter());

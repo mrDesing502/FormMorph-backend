@@ -2,6 +2,7 @@ import type { ObjectId } from 'mongodb';
 import { AppError, notFound } from '../../shared/errors.js';
 import {
   existsPendingByEmail,
+  findOrg,
   findOrgLimits,
   findOrgStatus,
   insertOrg,
@@ -42,3 +43,5 @@ export async function getOrgLimits(orgId: ObjectId): Promise<OrgLimits> {
   if (!limits) throw notFound('Organización no encontrada');
   return limits;
 }
+
+export const getOrg = (id: ObjectId) => findOrg(id);

@@ -5,6 +5,7 @@ import { decryptValue, getOrgDek } from '../../shared/crypto/envelope.js';
 import { badRequest, forbidden, notFound } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import { loadForm } from '../forms/service.js';
+import { assertCurrentAccess } from '../members/service.js';
 import { getOrg, getOrgsWithRetention } from '../orgs/service.js';
 import {
   deleteByBlindIndex,
@@ -72,7 +73,10 @@ export interface Actor {
 }
 
 export async function getResponse(orgId: string, actor: Actor, id: string, reveal: boolean) {
-  if (reveal && actor.role !== 'owner' && actor.role !== 'editor') throw forbidden();
+  if (reveal) {
+    if (actor.role !== 'owner' && actor.role !== 'editor') throw forbidden();
+    await assertCurrentAccess(orgId, actor.userId, ['owner', 'editor']);
+  }
   const response = OBJECT_ID_HEX.test(id) ? await findResponse(orgId, new ObjectId(id)) : null;
   if (!response) throw responseNotFound();
   if (!reveal) return toView(response);

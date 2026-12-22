@@ -285,7 +285,7 @@ y llama al service existente (sin lógica duplicada).
 
 ## Fase 8 — Endurecimiento y producción
 
-### - [ ] Tarea 8.1: Seguridad transversal
+### - [x] Tarea 8.1: Seguridad transversal
 **Files:** `src/app.ts`, `src/shared/middlewares/*`
 **Detalle:** helmet; CORS con lista blanca de `CORS_ORIGINS` en `/v1/*` y CORS abierto solo en `/v1/public/*`;
 límite de body de 100 kB; rate limit en logins (5 por minuto por IP y email). Auditoría con el agente
@@ -510,3 +510,17 @@ se completa sin errores. Anotar la URL.
   - Pendientes: sin rate limit en `/mcp` (un batch JSON-RPC permite varias llamadas por petición); `list_responses`
     no deja audit (tampoco REST).
   - Fase 7 completa. Siguiente: Tarea 8.1.
+- 2026-12-21: Dos arreglos de la 8.1 (rama `feat/security-hardening`):
+  - `reveal` y export de contactos comprueban en la base org `active` y membresía vigente con rol
+    (`assertCurrentAccess`, `members/service.ts`): 403 `MEMBERSHIP_REVOKED` | `FORBIDDEN` | `ORG_SUSPENDED`.
+  - Logins y aceptar invitación: además de 5/min por IP+email, 20/min solo por IP.
+  - Pendiente 8.2: sin `trust proxy`, en Vercel el límite de 20/min por IP sería global.
+- 2026-12-21: Tarea 8.1 lista (rama `feat/security-hardening`, 305 tests). Decisiones:
+  - CORS en `src/shared/middlewares/cors.ts`: `*` en `/v1/public/*`; lista blanca `CORS_ORIGINS` en el resto de `/v1` y
+    `/mcp`; sin CORS en `/health` ni `/api/cron`. Helmet, 413 `PAYLOAD_TOO_LARGE` y JSON malformado 400 `INVALID_BODY`.
+  - Auditoría (`app-security-auditor`): sin críticos; JWT, cron, AES-GCM y secretos correctos; `npm audit` 0.
+  - Riesgo aceptado por el usuario (prueba, no producto real): el superadmin recibe el link de invitación del owner al
+    aprobar (`platform/service.ts`, tool `approve_org`) y podría usarlo. En un producto real: enviarlo solo a `contactEmail`.
+  - Pendientes: lecturas no sensibles, `erase` y `PATCH /org/settings` siguen confiando solo en el JWT (15 min); sin
+    verificación de email al aceptar invitación; `list_pending_orgs` mete texto público en el LLM (inyección de prompt).
+  - Fase 8.1 completa. Siguiente: Tarea 8.2 (preflight, `trust proxy`, Upstash Redis y deploy a producción).

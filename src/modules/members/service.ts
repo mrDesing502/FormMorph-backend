@@ -5,6 +5,7 @@ import type { OrgId } from '../../shared/repository/tenant-repository.js';
 import { recordAudit } from '../audit/service.js';
 import { findUserProfiles } from '../auth/repository.js';
 import { createInvite } from '../invites/service.js';
+import { assertOrgActive } from '../orgs/service.js';
 import {
   countOwners,
   deleteMembership,
@@ -26,6 +27,25 @@ export const getMembership = (orgId: OrgId, userId: ObjectId): Promise<WithId<Me
 
 export const getUserMemberships = (userId: ObjectId): Promise<WithId<Membership>[]> =>
   findMembershipsByUser(userId);
+
+/**
+ * Para datos sensibles no basta el rol del JWT (dura 15 min): exige org `active` y membresía
+ * vigente con uno de `roles`.
+ */
+export async function assertCurrentAccess(
+  orgId: string,
+  userId: string,
+  roles: readonly Role[],
+): Promise<void> {
+  await assertOrgActive(new ObjectId(orgId));
+  const membership = OBJECT_ID_HEX.test(userId)
+    ? await findMembership(orgId, new ObjectId(userId))
+    : null;
+  if (!membership) {
+    throw new AppError(403, 'MEMBERSHIP_REVOKED', 'Ya no perteneces a esta organización');
+  }
+  if (!roles.includes(membership.role)) throw forbidden();
+}
 
 // El JWT dura 15 min: un owner ya eliminado no debe poder seguir cambiando miembros.
 export async function assertStillOwner(orgId: OrgId, userId: string): Promise<void> {

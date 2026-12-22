@@ -8,6 +8,7 @@ import {
   login,
   reactivateOrg,
   rejectOrg,
+  renewOwnerInvite,
   setOrgLimits,
   suspendOrg,
 } from './service.js';
@@ -36,6 +37,10 @@ export const platformStats: RequestHandler = async (_req, res) => {
 
 export const approve: RequestHandler = async (req, res) => {
   res.json(await approveOrg(actor(req), orgId(req)));
+};
+
+export const ownerInvite: RequestHandler = async (req, res) => {
+  res.status(201).json(await renewOwnerInvite(actor(req), orgId(req)));
 };
 
 export const reject: RequestHandler = async (req, res) => {

@@ -4,6 +4,7 @@ import { ipEmailKey, rateLimit } from '../../shared/middlewares/rate-limit.js';
 import {
   approve,
   listPlatformOrgs,
+  ownerInvite,
   platformLogin,
   platformStats,
   reactivate,
@@ -28,6 +29,7 @@ export function platformRouter(): Router {
   orgs.use(requireAuth('platform'));
   orgs.get('/', listPlatformOrgs);
   orgs.post('/:id/approve', approve);
+  orgs.post('/:id/owner-invite', ownerInvite);
   orgs.post('/:id/reject', reject);
   orgs.post('/:id/suspend', suspend);
   orgs.post('/:id/reactivate', reactivate);

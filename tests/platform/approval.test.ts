@@ -2,12 +2,14 @@ import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { TOTP, URI } from 'otpauth';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { createInvite } from '../../src/modules/invites/service.js';
 import { createSuperadmin } from '../../src/modules/platform/service.js';
 import { signAccessToken } from '../../src/shared/auth/jwt.js';
 import { getOrgDek, openWithKek } from '../../src/shared/crypto/envelope.js';
 import { getDb } from '../../src/shared/db.js';
+import { TenantRepository } from '../../src/shared/repository/tenant-repository.js';
 import { clearDb, startTestDb, stopTestDb } from '../helpers/db.js';
 
 beforeAll(startTestDb);
@@ -271,5 +273,159 @@ describe('/v1/platform/orgs', () => {
       expect((await api('patch', `/${id}/limits`, { maxForms: 1 })).status).toBe(404);
     }
     expect(await (await col('audit_log')).countDocuments()).toBe(0);
+  });
+});
+
+describe('POST /v1/platform/orgs/:id/owner-invite', () => {
+  const tokenOf = (url: string) => url.split('/').at(-1) ?? '';
+
+  const accept = (url: string, email: string) =>
+    request(createApp())
+      .post(`/v1/invites/${tokenOf(url)}/accept`)
+      .send({ name: 'Ana Pérez', email, password: PASSWORD });
+
+  async function approvedOrg(): Promise<{ id: string; url: string }> {
+    const id = await insertOrg();
+    const { body } = await api('post', `/${id}/approve`);
+    return { id, url: body.ownerInviteUrl };
+  }
+
+  const expireInvites = async () =>
+    (await col('invites')).updateMany({}, { $set: { expiresAt: new Date(Date.now() - HOUR_MS) } });
+
+  const owners = async (id: string) =>
+    (await col('memberships')).countDocuments({ orgId: new ObjectId(id), role: 'owner' });
+
+  const addOwner = async (id: string) =>
+    (await col('memberships')).insertOne({
+      orgId: new ObjectId(id),
+      userId: new ObjectId(),
+      role: 'owner',
+      createdAt: new Date(),
+    });
+
+  const usableOwnerInvites = async (id: string) =>
+    (await col('invites')).countDocuments({ orgId: new ObjectId(id), role: 'owner', usedAt: null });
+
+  it('con la invitación vencida genera otra que crea al owner; la anterior da 410', async () => {
+    const { id, url } = await approvedOrg();
+    await expireInvites();
+
+    const res = await api('post', `/${id}/owner-invite`);
+
+    expect(res.status).toBe(201);
+    expect(Object.keys(res.body)).toEqual(['ownerInviteUrl']);
+    expect(res.body.ownerInviteUrl).not.toBe(url);
+    const old = await accept(url, 'vieja@example.com');
+    expect(old.status).toBe(410);
+    expect((old.body as ResBody).error.code).toBe('INVITE_INVALID');
+    expect((await accept(res.body.ownerInviteUrl, 'ana@example.com')).status).toBe(201);
+    expect(await owners(id)).toBe(1);
+  });
+
+  it('invalida también las anteriores que siguen vigentes y conserva las demás', async () => {
+    const { id, url } = await approvedOrg();
+    const other = await approvedOrg();
+    const editor = await createInvite(id, 'editor', 'u1');
+
+    const res = await api('post', `/${id}/owner-invite`);
+
+    expect((await accept(url, 'vieja@example.com')).status).toBe(410);
+    expect((await accept(editor.url, 'editor@example.com')).status).toBe(201);
+    expect((await accept(other.url, 'otra@example.com')).status).toBe(201);
+    expect((await accept(res.body.ownerInviteUrl, 'ana@example.com')).status).toBe(201);
+  });
+
+  it('con owner existente responde 409 y no crea ni borra invitaciones', async () => {
+    const { id, url } = await approvedOrg();
+    await accept(url, 'ana@example.com');
+
+    const res = await api('post', `/${id}/owner-invite`);
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('OWNER_ALREADY_EXISTS');
+    expect(await (await col('invites')).countDocuments()).toBe(1);
+  });
+
+  it('si aparece un owner mientras se genera, invalida la nueva y responde 409', async () => {
+    const { id } = await approvedOrg();
+    // El owner aparece justo al insertar la nueva invitación.
+    const original = Reflect.get(TenantRepository.prototype, 'insertOne') as (
+      ...args: unknown[]
+    ) => Promise<never>;
+    const spy = vi.spyOn(TenantRepository.prototype, 'insertOne');
+    spy.mockImplementationOnce(async function (this: unknown, ...args) {
+      await addOwner(id);
+      return original.apply(this, args);
+    });
+
+    const res = await api('post', `/${id}/owner-invite`);
+    spy.mockRestore();
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('OWNER_ALREADY_EXISTS');
+    expect(await usableOwnerInvites(id)).toBe(0);
+  });
+
+  it('al aceptar como owner se invalidan las demás invitaciones de owner sin usar', async () => {
+    const { id, url } = await approvedOrg();
+    const extra = await createInvite(id, 'owner', 'u1');
+
+    expect((await accept(url, 'ana@example.com')).status).toBe(201);
+
+    expect((await accept(extra.url, 'intrusa@example.com')).status).toBe(410);
+    expect(await owners(id)).toBe(1);
+  });
+
+  it('org pending o suspended responde 409', async () => {
+    for (const status of ['pending', 'suspended']) {
+      const id = await insertOrg(status);
+
+      const res = await api('post', `/${id}/owner-invite`);
+
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('INVALID_ORG_STATUS');
+    }
+    expect(await (await col('invites')).countDocuments()).toBe(0);
+  });
+
+  it('id inexistente o inválido responde 404', async () => {
+    for (const id of [new ObjectId().toHexString(), 'no-es-un-id']) {
+      const res = await api('post', `/${id}/owner-invite`);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('sin token o con token de organización responde 401', async () => {
+    const id = await insertOrg('active');
+    const orgToken = await signAccessToken({ sub: 'u1', kind: 'org', orgId: id, role: 'owner' });
+
+    const anonymous = await request(createApp()).post(`/v1/platform/orgs/${id}/owner-invite`);
+
+    expect(anonymous.status).toBe(401);
+    expect((await api('post', `/${id}/owner-invite`, undefined, orgToken)).status).toBe(401);
+    expect(await (await col('invites')).countDocuments()).toBe(0);
+  });
+
+  it('audita solo ids y acción, sin el token ni la URL', async () => {
+    const id = await insertOrg('active');
+    const actorId = new ObjectId().toHexString();
+    const token = await signAccessToken({ sub: actorId, kind: 'platform' });
+
+    const res = await api('post', `/${id}/owner-invite`, undefined, token);
+
+    const log = await (await col('audit_log')).find().toArray();
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({
+      orgId: new ObjectId(id),
+      actorId,
+      actorKind: 'platform',
+      action: 'org.owner_invite',
+      resourceType: 'org',
+      resourceId: id,
+    });
+    expect(JSON.stringify(log)).not.toContain(tokenOf(res.body.ownerInviteUrl));
+    expect(JSON.stringify(log)).not.toContain('/invites/');
   });
 });

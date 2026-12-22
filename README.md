@@ -383,6 +383,7 @@ Las rutas de negocio cuelgan de `/v1` y usan `Authorization: Bearer <token>` (JW
 | `POST`   | `/v1/platform/auth/login`          | Login de superadmin con TOTP                             | Ninguna                                      |
 | `GET`    | `/v1/platform/orgs`                | Lista organizaciones (filtro `status`)                   | `superadmin`                                 |
 | `POST`   | `/v1/platform/orgs/:id/approve`    | Aprueba y devuelve el link de activación                 | `superadmin`                                 |
+| `POST`   | `/v1/platform/orgs/:id/owner-invite`| Nuevo link de activación si no hay `owner`               | `superadmin`                                 |
 | `POST`   | `/v1/platform/orgs/:id/reject`     | Rechaza con un motivo                                    | `superadmin`                                 |
 | `POST`   | `/v1/platform/orgs/:id/suspend`    | Suspende una organización                                | `superadmin`                                 |
 | `POST`   | `/v1/platform/orgs/:id/reactivate` | Reactiva una organización                                | `superadmin`                                 |

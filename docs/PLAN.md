@@ -174,7 +174,7 @@ Inserta en `form_versions` con `{ orgId, formId, version, fields, jsonSchema, pu
 
 ## Fase 4 — Respuestas con validación dinámica
 
-### - [ ] Tarea 4.1: Evaluador de condiciones y validación compilada
+### - [x] Tarea 4.1: Evaluador de condiciones y validación compilada
 **Files:** `src/modules/responses/conditions.ts`, `src/modules/responses/validator.ts`, `tests/responses/validator.test.ts`
 **Interfaces (produce):**
 - `evaluate(cond: Condition, answers: Record<string, unknown>): boolean`.
@@ -390,3 +390,15 @@ se completa sin errores. Anotar la URL.
   - Seed `scripts/seed-templates.ts` (datos en `templates-data.ts`), upsert por título: pisa ediciones de esas 4.
   - Pendientes: sin `audit_log` para plantillas; título no único; índices `templates { title }`/`{ industry }` (5.1).
   - Fase 3 completa. Siguiente: Tarea 4.1.
+- 2026-12-21: Tarea 4.1 lista (evaluador de condiciones y validación compilada, rama `feat/response-validator`). Decisiones:
+  - Campo sin respuesta → toda comparación es falsa, también `neq`. En `multi_choice`: `eq` = contiene, `neq` = no
+    contiene, `in` = contiene alguna.
+  - Compatibilidad `op`/`value` en `assertValidFields` (forms y plantillas) → 400 `INVALID_CONDITION`: el `value` debe
+    ser del tipo del campo; `gt`/`lt`… solo en `number`/`scale`/`nps` y `date` (`YYYY-MM-DD`). No se comprueba que el
+    `value` exista en `options`.
+  - Errores `{ fieldKey, code: 'REQUIRED' | 'INVALID', message }`, uno por campo y sin repetir el valor.
+  - Un Ajv por versión (una instancia compartida retiene esquemas y el LRU no liberaría memoria).
+  - Pendientes: la 4.2 solo debe aceptar `version <= currentVersion` (una publicación compensada podría dejar en caché
+    un `formId:version` que luego se reutiliza) y limitar el tamaño del body (los textos no tienen `maxLength`);
+    `segmentToMatch` (5.1) debe respetar la misma semántica de `neq` y `multi_choice`.
+  - Siguiente: Tarea 4.2.

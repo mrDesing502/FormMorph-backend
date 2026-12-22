@@ -14,3 +14,10 @@ export const orgRequestSchema = z.object({
 });
 
 export type OrgRequestInput = z.infer<typeof orgRequestSchema>;
+
+export const orgSettingsSchema = z.strictObject({
+  /** `null` desactiva el borrado automático. */
+  retentionDays: z.number().int().min(1).max(3650).nullable(),
+});
+
+export type OrgSettingsInput = z.infer<typeof orgSettingsSchema>;

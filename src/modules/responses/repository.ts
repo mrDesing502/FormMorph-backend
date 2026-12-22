@@ -1,5 +1,11 @@
-import type { ObjectId } from 'mongodb';
-import { TenantRepository, type OrgId } from '../../shared/repository/tenant-repository.js';
+import type { Filter, ObjectId, WithId } from 'mongodb';
+import type { BlindIndexKind } from '../../shared/crypto/blind-index.js';
+import {
+  TenantRepository,
+  type OrgId,
+  type Page,
+  type PageParams,
+} from '../../shared/repository/tenant-repository.js';
 
 export interface Consent {
   given: boolean;
@@ -52,3 +58,41 @@ export async function hasFingerprintSince(
 export async function deleteResponse(orgId: OrgId, id: ObjectId): Promise<void> {
   await responses.deleteMany(orgId, { _id: id });
 }
+
+export interface ResponseFilter {
+  formId: ObjectId;
+  version?: number | undefined;
+  from?: Date | undefined;
+  to?: Date | undefined;
+}
+
+export function pageResponses(
+  orgId: OrgId,
+  { formId, version, from, to }: ResponseFilter,
+  page: PageParams,
+): Promise<Page<FormResponse>> {
+  const submittedAt = { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
+  const filter: Filter<FormResponse> = {
+    formId,
+    ...(version === undefined ? {} : { version }),
+    ...(from || to ? { submittedAt } : {}),
+  };
+  return responses.paginate(orgId, filter, page);
+}
+
+export const findResponse = (orgId: OrgId, id: ObjectId): Promise<WithId<FormResponse> | null> =>
+  responses.findOne(orgId, { _id: id });
+
+/** Borra las respuestas que coincidan con cualquiera de los blind index, en todos los formularios. */
+export async function deleteByBlindIndex(
+  orgId: OrgId,
+  indexes: Partial<Record<BlindIndexKind, string>>,
+): Promise<number> {
+  const $or = Object.entries(indexes).map(([kind, value]) => ({ [`sensitive._bi.${kind}`]: value }));
+  // Un `$or` vacío es un error en Mongo; sin criterios no se borra nada.
+  if ($or.length === 0) return 0;
+  return (await responses.deleteMany(orgId, { $or })).deletedCount;
+}
+
+export const deleteResponsesBefore = async (orgId: OrgId, before: Date): Promise<number> =>
+  (await responses.deleteMany(orgId, { submittedAt: { $lt: before } })).deletedCount;

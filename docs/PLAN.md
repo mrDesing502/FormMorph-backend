@@ -200,7 +200,7 @@ Mismo fingerprint en las últimas 24 h → `possibleDuplicate: true`. Los sensib
 cierres → 410 (Review Focus 5); en la base el email no aparece en claro (buscar el string en el documento crudo);
 el honeypot no guarda nada; el 11.º submit en un minuto → 429.
 
-### - [ ] Tarea 4.3: Consulta de respuestas, descifrado auditado y derecho al olvido
+### - [x] Tarea 4.3: Consulta de respuestas, descifrado auditado y derecho al olvido
 **Files:** `src/modules/responses/{routes,controller,service,repository}.ts`, `src/modules/audit/*`,
 `tests/responses/admin.test.ts`
 **Endpoints:** `GET /v1/forms/:id/responses?version&from&to&cursor&limit` (viewer+: sin `sensitive`);
@@ -419,3 +419,17 @@ se completa sin errores. Anotar la URL.
     `_bi` no cubre un segundo email/teléfono (decidir antes del borrado de la 4.3); CORS abierto en `/v1/public/*` (8.1).
   - `.gitignore`: `public/` pasó a `/public/` (ignoraba `src/modules/public` y `tests/public`).
   - Siguiente: Tarea 4.3.
+- 2026-12-21: Tarea 4.3 lista (consulta, descifrado auditado y olvido, rama `feat/responses-admin`). Decisiones:
+  - Lista y detalle devuelven `{ id, formId, version, answers, consent, possibleDuplicate, submittedAt }`; `from`/`to`
+    son ISO 8601 con zona, inclusivos.
+  - `reveal=true` añade `sensitive` descifrado, con `Cache-Control: no-store`; se audita antes de responder.
+    Viewer → 403 `FORBIDDEN` (antes de buscar); otra org o id inválido → 404 `NOT_FOUND`.
+  - Erase `{ deleted }`; sin email ni teléfono → 400 `VALIDATION_ERROR`; teléfono sin dígitos → 400 `BAD_REQUEST`.
+  - `retentionDays` 1–3650 o `null` (desactiva). El cron (`GET /api/cron/purge`, 401 `UNAUTHORIZED`) purga también
+    orgs no activas y devuelve `{ deleted }`.
+  - `audit_log`: `response.reveal`, `response.erase`, `response.purge` (`actorKind: 'system'`) y `org.settings.update`;
+    las masivas guardan `count`, no los ids borrados.
+  - Pendientes: el erase no encuentra un segundo email/teléfono sensible (`_bi` solo indexa el primero de cada tipo;
+    falta decidir); `reveal`/erase/settings no revisan la membresía actual (token válido hasta 15 min); borrar libera
+    cupo (`maxResponses` y mensual); índice `responses { orgId, 'sensitive._bi.*' }` (5.1); programar el cron (8.2).
+  - Fase 4 completa. Siguiente: Tarea 5.1.

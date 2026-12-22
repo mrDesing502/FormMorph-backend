@@ -1,15 +1,18 @@
-import type { ObjectId } from 'mongodb';
+import { ObjectId } from 'mongodb';
 import { AppError, notFound } from '../../shared/errors.js';
+import { recordAudit } from '../audit/service.js';
 import {
   existsPendingByEmail,
   findOrg,
   findOrgLimits,
   findOrgStatus,
+  findOrgsWithRetention,
   insertOrg,
+  setRetentionDays,
   type OrgLimits,
   type OrgStatus,
 } from './repository.js';
-import type { OrgRequestInput } from './schemas.js';
+import type { OrgRequestInput, OrgSettingsInput } from './schemas.js';
 
 const DEFAULT_LIMITS: OrgLimits = { maxForms: 20, maxResponsesPerMonth: 5000 };
 
@@ -45,3 +48,23 @@ export async function getOrgLimits(orgId: ObjectId): Promise<OrgLimits> {
 }
 
 export const getOrg = (id: ObjectId) => findOrg(id);
+
+export const getOrgsWithRetention = () => findOrgsWithRetention();
+
+export async function updateSettings(
+  orgId: string,
+  actorId: string,
+  { retentionDays }: OrgSettingsInput,
+): Promise<OrgSettingsInput> {
+  if (!(await setRetentionDays(new ObjectId(orgId), retentionDays))) {
+    throw notFound('Organización no encontrada');
+  }
+  await recordAudit(orgId, {
+    actorId,
+    actorKind: 'org',
+    action: 'org.settings.update',
+    resourceType: 'org',
+    resourceId: orgId,
+  });
+  return { retentionDays };
+}

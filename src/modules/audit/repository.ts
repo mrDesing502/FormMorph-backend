@@ -5,10 +5,13 @@ import type { TokenKind } from '../../shared/context.js';
 export interface AuditEntry {
   orgId: ObjectId;
   actorId: string;
-  actorKind: TokenKind;
+  /** `system`: tareas programadas. */
+  actorKind: TokenKind | 'system';
   action: string;
   resourceType: string;
   resourceId: string;
+  /** Documentos afectados en operaciones masivas. */
+  count?: number;
   at: Date;
 }
 

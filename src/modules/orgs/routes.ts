@@ -1,6 +1,7 @@
 import { Router } from 'express';
+import { requireAuth, requireRole } from '../../shared/middlewares/auth.js';
 import { rateLimit } from '../../shared/middlewares/rate-limit.js';
-import { createOrgRequest } from './controller.js';
+import { createOrgRequest, patchOrgSettings } from './controller.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -8,5 +9,6 @@ const HOUR_MS = 60 * 60 * 1000;
 export function orgsRouter(): Router {
   const router = Router();
   router.post('/org-requests', rateLimit({ windowMs: HOUR_MS, max: 5 }), createOrgRequest);
+  router.patch('/org/settings', requireAuth('org'), requireRole('owner'), patchOrgSettings);
   return router;
 }

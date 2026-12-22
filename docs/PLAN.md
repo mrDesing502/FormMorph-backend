@@ -216,7 +216,7 @@ la org A pidiendo una respuesta de la org B → 404 (Review Focus 2); `purgeExpi
 
 ## Fase 5 — Analíticas y segmentos
 
-### - [ ] Tarea 5.1: Índices y semilla de rendimiento
+### - [x] Tarea 5.1: Índices y semilla de rendimiento
 **Files:** `src/shared/indexes.ts` (función `ensureIndexes()` llamada en el arranque y en `npm run db:indexes`),
 `scripts/seed-responses.ts`, `tests/analytics/perf.test.ts`
 **Índices:** `responses { orgId, formId, version, submittedAt }`, `responses { orgId, 'sensitive._bi.email' }`,
@@ -225,9 +225,9 @@ la org A pidiendo una respuesta de la org B → 404 (Review Focus 2); `purgeExpi
 **Test:** con 10 000 respuestas sembradas, cada endpoint de la Tarea 5.2 responde en < 500 ms en mongodb-memory-server
 y `explain()` muestra `IXSCAN` (no `COLLSCAN`).
 **Hecho:** índices, `ensureIndexes()` al arrancar y semilla (`npm run seed:responses`).
-**Test de rendimiento movido a la 5.2** (necesita sus endpoints).
+**Test de rendimiento movido a la 5.2** (necesita sus endpoints): hecho en `tests/analytics/perf.test.ts`.
 
-### - [ ] Tarea 5.2: Pipelines de estadísticas
+### - [x] Tarea 5.2: Pipelines de estadísticas
 **Files:** `src/modules/analytics/{routes,controller,service,pipelines}.ts`, `tests/analytics/stats.test.ts`
 **Interfaces (produce):** `getFormStats(orgId, formId, { version?, from?, to?, granularity: 'day'|'week', segment?: Condition }): Promise<FormStats>`,
 con `FormStats = { total, trend: {bucket, count}[], fields: Record<fieldKey, FieldStat> }`, donde `FieldStat` según el tipo es
@@ -244,6 +244,7 @@ en un form anónimo, una opción con 3 respuestas no aparece.
 `tests/analytics/segments.test.ts`
 **Interfaces (produce):** `segmentToMatch(cond: Condition): Filter`, que mapea a `answers.<fieldKey>` con la lista
 blanca `$eq $ne $in $gt $gte $lt $lte $exists $and $or`.
+**Hecho:** `segmentToMatch` hecho en la 5.2 (con `parseSegment`, código `INVALID_SEGMENT`, y sus tests).
 **Endpoints:** `POST /v1/segments`, `GET /v1/segments`, `POST /v1/forms/:id/segments/preview { segment }` → conteo
 y estadísticas; `POST /v1/forms/:id/exports/contacts { segment }` (owner o editor) → CSV con los campos sensibles
 descifrados, **solo de respuestas con `consent.marketing: true`**, y audita la exportación.
@@ -447,3 +448,17 @@ se completa sin errores. Anotar la URL.
     `memberships {orgId,userId}`, `platform_users.email`, `orgs.contactEmail` pending); revertir una aprobación fallida a
     `pending` choca si ya entró otra solicitud con ese email; la lista paginada de respuestas ordena por `_id` (medir en
     la 5.2). Siguiente: Tarea 5.2 (con `tests/analytics/perf.test.ts`, 10 000 respuestas, < 500 ms).
+- 2026-12-21: Tarea 5.2 lista (estadísticas, rama `feat/analytics-stats`); cierra la 5.1. Decisiones:
+  - Sin `version` se usa `currentVersion` para campos y respuestas (no se mezclan versiones); sin publicar → 404
+    `VERSION_NOT_FOUND`.
+  - Campos `sensitive` fuera de stats, segmentos y compare. Segmento con campo inexistente, sensible o de tipo
+    incompatible → 400 `INVALID_SEGMENT`. `from`/`to` ISO 8601 con zona, inclusivos; tendencia en UTC, semanas desde lunes.
+  - `distribution` es `[{ min, max, count }]`: un valor por fila en `scale`, hasta 10 rangos (`$bucketAuto`) en `number`.
+  - Anónimo (< 5): se omiten opciones, rangos y buckets de tendencia; el campo entero en `number`/`scale`/texto con 1–4
+    respuestas y en `nps` si algún grupo tiene 1–4; con total < 5 → `{ total: 0, ..., suppressed: true }`.
+  - `compare` devuelve `{ fieldKey, versions: [{ version, total, stat }] }`; `stat: null` si la versión no tiene el campo;
+    en ninguna → 404 `FIELD_NOT_FOUND`. Máximo 10 versiones.
+  - Medido con 10 000 respuestas por versión: endpoints entre 4 y 60 ms, `$match` con IXSCAN; no hizo falta índice nuevo.
+  - Pendientes (anonimato): los grupos ocultos pueden deducirse restando del total o comparando segmentos/fechas; los
+    límites de los rangos de `number` son valores reales. La 5.3 (preview de segmentos) debe reutilizar `getFormStats`.
+  - Siguiente: Tarea 5.3.

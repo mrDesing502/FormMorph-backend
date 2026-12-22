@@ -2,6 +2,7 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { analyticsRouter } from './modules/analytics/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { formsRouter } from './modules/forms/routes.js';
 import { membersRouter } from './modules/members/routes.js';
@@ -36,6 +37,7 @@ export function createApp(): Express {
   app.use('/v1', orgsRouter());
   app.use('/v1', authRouter());
   app.use('/v1', responsesRouter());
+  app.use('/v1', analyticsRouter());
   app.use('/v1/forms', formsRouter());
   app.use('/v1/members', membersRouter());
   app.use('/v1/templates', templatesRouter());

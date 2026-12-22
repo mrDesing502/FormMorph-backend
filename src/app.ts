@@ -1,7 +1,5 @@
-import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
-import { env } from './config/env.js';
 import { mcpRouter } from './mcp/server.js';
 import { analyticsRouter } from './modules/analytics/routes.js';
 import { apiKeysRouter, platformApiKeysRouter } from './modules/apikeys/routes.js';
@@ -17,13 +15,16 @@ import { segmentsRouter } from './modules/segments/routes.js';
 import { platformTemplatesRouter, templatesRouter } from './modules/templates/routes.js';
 import { getDb } from './shared/db.js';
 import { logger } from './shared/logger.js';
+import { publicCors, restrictedCors } from './shared/middlewares/cors.js';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
 
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGINS }));
+  // Antes del parser: así los errores de body también llevan cabeceras CORS.
+  app.use('/v1/public', publicCors());
+  app.use(['/v1', '/mcp'], restrictedCors());
   app.use(express.json({ limit: '100kb' }));
 
   app.get('/health', async (_req, res) => {

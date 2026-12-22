@@ -18,6 +18,8 @@ export function platformRouter(): Router {
   const router = Router();
   router.post(
     '/auth/login',
+    // Solo por IP (spraying) y por IP+email (fuerza bruta).
+    rateLimit({ windowMs: MINUTE_MS, max: 20 }),
     rateLimit({ windowMs: MINUTE_MS, max: 5, key: ipEmailKey }),
     platformLogin,
   );

@@ -3,6 +3,7 @@ import { loadVersion, segmentFilter } from '../analytics/service.js';
 import { recordAudit } from '../audit/service.js';
 import type { Condition, ConditionScalar, FieldDef } from '../forms/field-types.js';
 import { loadForm } from '../forms/service.js';
+import { assertCurrentAccess } from '../members/service.js';
 import { sensitiveOpener } from '../responses/service.js';
 import { csvRow } from './csv.js';
 import { countContacts, openContacts } from './repository.js';
@@ -51,6 +52,7 @@ export async function exportContacts(
   formId: string,
   { segment, version }: { segment?: Condition | undefined; version?: number | undefined },
 ) {
+  await assertCurrentAccess(orgId, actorId, ['owner', 'editor']);
   const form = await loadForm(orgId, formId);
   if (form.anonymous) {
     throw badRequest(

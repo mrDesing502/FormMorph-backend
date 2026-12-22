@@ -224,6 +224,8 @@ la org A pidiendo una respuesta de la org B → 404 (Review Focus 2); `purgeExpi
 `invites { tokenHash }` único, `audit_log { orgId, at }`.
 **Test:** con 10 000 respuestas sembradas, cada endpoint de la Tarea 5.2 responde en < 500 ms en mongodb-memory-server
 y `explain()` muestra `IXSCAN` (no `COLLSCAN`).
+**Hecho:** índices, `ensureIndexes()` al arrancar y semilla (`npm run seed:responses`).
+**Test de rendimiento movido a la 5.2** (necesita sus endpoints).
 
 ### - [ ] Tarea 5.2: Pipelines de estadísticas
 **Files:** `src/modules/analytics/{routes,controller,service,pipelines}.ts`, `tests/analytics/stats.test.ts`
@@ -433,3 +435,15 @@ se completa sin errores. Anotar la URL.
     falta decidir); `reveal`/erase/settings no revisan la membresía actual (token válido hasta 15 min); borrar libera
     cupo (`maxResponses` y mensual); índice `responses { orgId, 'sensitive._bi.*' }` (5.1); programar el cron (8.2).
   - Fase 4 completa. Siguiente: Tarea 5.1.
+- 2026-12-21: Tarea 5.1, índices y semilla (rama `feat/analytics-indexes`; la tarea sigue abierta por el test de
+  rendimiento, que va en la 5.2). Decisiones:
+  - `ensureIndexesOnStartup()` en `server.ts` y `api/index.ts`: una vez por proceso, sin `await`; un fallo solo se loguea
+    (colección, clave y código, sin valores). Si falla, no reintenta hasta reiniciar: correr `npm run db:indexes`.
+  - Extra sobre el plan: `memberships { userId }` (login).
+  - E11000 → 409: `ORG_REQUEST_PENDING`; en `accept`, `ALREADY_MEMBER` o `ACCOUNT_CONFLICT` (email nuevo a la vez).
+  - Semilla: `seedResponses({ orgId, formId, count })` en `src/modules/responses/seed.ts`; CLI con `--orgId --formId
+    [--count]`. Omite los sensibles, no aplica cupos, no corre en producción. `TenantRepository` suma `insertMany`.
+  - Pendientes: antes de `db:indexes` en una base con datos, revisar duplicados (`users.email`,
+    `memberships {orgId,userId}`, `platform_users.email`, `orgs.contactEmail` pending); revertir una aprobación fallida a
+    `pending` choca si ya entró otra solicitud con ese email; la lista paginada de respuestas ordena por `_id` (medir en
+    la 5.2). Siguiente: Tarea 5.2 (con `tests/analytics/perf.test.ts`, 10 000 respuestas, < 500 ms).

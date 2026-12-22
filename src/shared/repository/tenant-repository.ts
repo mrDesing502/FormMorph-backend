@@ -88,6 +88,16 @@ export class TenantRepository<T extends Document> {
     return { ...scoped, _id: insertedId } as unknown as WithId<T>;
   }
 
+  /** Inserta un lote; devuelve cuántos documentos entraron. */
+  async insertMany(orgId: OrgId, documents: Omit<T, 'orgId'>[]): Promise<number> {
+    const owner = toOrgId(orgId);
+    const scoped = documents.map(
+      (document) => ({ ...document, orgId: owner }) as unknown as OptionalUnlessRequiredId<T>,
+    );
+    const collection = await this.collection();
+    return (await collection.insertMany(scoped)).insertedCount;
+  }
+
   async updateOne(orgId: OrgId, filter: Filter<T>, update: UpdateFilter<T>): Promise<UpdateResult<T>> {
     assertKeepsOrgId(update);
     const collection = await this.collection();

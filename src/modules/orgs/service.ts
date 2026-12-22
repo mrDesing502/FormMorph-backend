@@ -1,4 +1,5 @@
 import { ObjectId } from 'mongodb';
+import { isDuplicateKeyError } from '../../shared/db.js';
 import { AppError, notFound } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import {
@@ -16,20 +17,26 @@ import type { OrgRequestInput, OrgSettingsInput } from './schemas.js';
 
 const DEFAULT_LIMITS: OrgLimits = { maxForms: 20, maxResponsesPerMonth: 5000 };
 
+const requestPending = () =>
+  new AppError(409, 'ORG_REQUEST_PENDING', 'Ya hay una solicitud pendiente con ese email');
+
 export async function requestOrg(input: OrgRequestInput): Promise<{ id: string; status: OrgStatus }> {
-  // Sin índice único todavía (Tarea 5.1): dos envíos simultáneos podrían pasar ambos.
-  if (await existsPendingByEmail(input.contactEmail)) {
-    throw new AppError(409, 'ORG_REQUEST_PENDING', 'Ya hay una solicitud pendiente con ese email');
-  }
+  if (await existsPendingByEmail(input.contactEmail)) throw requestPending();
 
   const status: OrgStatus = 'pending';
-  const id = await insertOrg({
-    ...input,
-    status,
-    limits: { ...DEFAULT_LIMITS },
-    createdAt: new Date(),
-  });
-  return { id, status };
+  try {
+    const id = await insertOrg({
+      ...input,
+      status,
+      limits: { ...DEFAULT_LIMITS },
+      createdAt: new Date(),
+    });
+    return { id, status };
+  } catch (error) {
+    // Dos envíos simultáneos pasan el chequeo; decide el índice único.
+    if (isDuplicateKeyError(error)) throw requestPending();
+    throw error;
+  }
 }
 
 export async function assertOrgActive(orgId: ObjectId): Promise<void> {

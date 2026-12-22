@@ -264,7 +264,7 @@ el CSV escapa comas, comillas y fórmulas (prefijo `'` si empieza con `= + - @`)
 
 ## Fase 7 — Servidor MCP
 
-### - [ ] Tarea 7.1: API keys
+### - [x] Tarea 7.1: API keys
 **Files:** `src/modules/apikeys/*`, `tests/apikeys/apikeys.test.ts`
 **Interfaces (produce):** `createApiKey(scope: 'org'|'platform', orgId?, scopes: string[]) → { key }` (se muestra una sola
 vez, formato `fm_<32 B base64url>`, en la base solo se guarda el SHA-256); `resolveApiKey(key) → ctx` (actualiza `lastUsedAt`).
@@ -484,3 +484,15 @@ se completa sin errores. Anotar la URL.
   - Índice nuevo `responses { submittedAt: 1 }` (consultas sin `orgId`): ejecutar `npm run db:indexes`.
   - Pendientes: `inactiveOrgs` y `nearLimit` sin paginar.
   - Fase 6 completa. Siguiente: Tarea 7.1.
+- 2026-12-21: Tarea 7.1 lista (API keys, rama `feat/api-keys`). Decisiones:
+  - `createApiKey({ kind, orgId?, name, scopes, createdBy })`; `resolveApiKey` → `{ kind, orgId?, scopes, apiKeyId,
+    userId }`. Se busca por SHA-256 en índice único (sin `timingSafeEqual`).
+  - Keys de org por `TenantRepository`; plataforma y búsqueda por hash en `apikeys/global.repository.ts`.
+  - Crear y revocar keys de org exige seguir siendo owner (`assertStillOwner`), no solo el rol del JWT.
+  - Las acciones de keys de plataforma se auditan en `audit_log` sin `orgId` (`recordPlatformAudit`).
+  - Scopes inválidos o repetidos → 400. Las listas incluyen las revocadas. Límite de 20: si dos altas compiten, se
+    deshace la que excede.
+  - `requireApiKey()` y `requireScope()` en `shared/middlewares/api-key.ts`; aún sin rutas que los usen.
+  - Índices nuevos en `api_keys`: ejecutar `npm run db:indexes`.
+  - Pendientes: las keys no caducan y siguen válidas si su creador deja de ser miembro; sin rate limit por key.
+  - Siguiente: Tarea 7.2.

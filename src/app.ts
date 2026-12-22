@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { analyticsRouter } from './modules/analytics/routes.js';
+import { apiKeysRouter, platformApiKeysRouter } from './modules/apikeys/routes.js';
 import { authRouter } from './modules/auth/routes.js';
 import { exportsRouter } from './modules/exports/routes.js';
 import { formsRouter } from './modules/forms/routes.js';
@@ -45,7 +46,9 @@ export function createApp(): Express {
   app.use('/v1/forms', formsRouter());
   app.use('/v1/members', membersRouter());
   app.use('/v1/templates', templatesRouter());
+  app.use('/v1/api-keys', apiKeysRouter());
   app.use('/v1/platform/templates', platformTemplatesRouter());
+  app.use('/v1/platform/api-keys', platformApiKeysRouter());
   app.use('/v1/platform', platformRouter());
 
   app.use('/api/cron', cronRouter());

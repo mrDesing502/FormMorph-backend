@@ -38,6 +38,11 @@ export async function insertResponse(
   return (await responses.insertOne(orgId, response))._id;
 }
 
+export const insertResponses = (
+  orgId: OrgId,
+  batch: Omit<FormResponse, 'orgId'>[],
+): Promise<number> => responses.insertMany(orgId, batch);
+
 export const countFormResponses = (orgId: OrgId, formId: ObjectId): Promise<number> =>
   responses.count(orgId, { formId });
 

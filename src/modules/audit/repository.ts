@@ -12,6 +12,8 @@ export interface AuditEntry {
   resourceId: string;
   /** Documentos afectados en operaciones masivas. */
   count?: number;
+  /** Filtro de una exportación, sin valores libres (podrían ser datos personales). */
+  segment?: object;
   at: Date;
 }
 

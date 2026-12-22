@@ -1,6 +1,7 @@
 import type { ObjectId } from 'mongodb';
 import { signAccessToken } from '../../shared/auth/jwt.js';
 import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
+import { isDuplicateKeyError } from '../../shared/db.js';
 import { AppError, badRequest, gone, unauthorized } from '../../shared/errors.js';
 import { recordAudit } from '../audit/service.js';
 import { claimInvite, findInvite, releaseInvite } from '../invites/service.js';
@@ -10,6 +11,8 @@ import { findUserByEmail, insertUser } from './repository.js';
 import type { AcceptInviteInput, LoginInput } from './schemas.js';
 
 const invalidCredentials = () => unauthorized('Credenciales inválidas', 'INVALID_CREDENTIALS');
+const alreadyMember = () =>
+  new AppError(409, 'ALREADY_MEMBER', 'Ya perteneces a esta organización');
 const invalidInvite = () => gone('La invitación no es válida o ya se usó', 'INVITE_INVALID');
 
 export async function acceptInvite(
@@ -29,7 +32,7 @@ export async function acceptInvite(
   if (existing) {
     if (!(await verifyPassword(password, existing.passwordHash))) throw invalidCredentials();
     if (await getMembership(orgId, existing._id)) {
-      throw new AppError(409, 'ALREADY_MEMBER', 'Ya perteneces a esta organización');
+      throw alreadyMember();
     }
   }
   const passwordHash = existing ? undefined : await hashPassword(password);
@@ -37,7 +40,7 @@ export async function acceptInvite(
   // Toma atómica: de dos aceptaciones simultáneas solo una pasa de aquí.
   if (!(await claimInvite(token))) throw invalidInvite();
 
-  let userId: ObjectId;
+  let userId: ObjectId | undefined;
   try {
     userId =
       existing?._id ??
@@ -45,7 +48,10 @@ export async function acceptInvite(
     await addMembership(orgId, userId, role);
   } catch (error) {
     await releaseInvite(token);
-    throw error;
+    if (!isDuplicateKeyError(error)) throw error;
+    // Carrera: sin `userId`, chocó el email; con él, la membresía.
+    if (userId) throw alreadyMember();
+    throw new AppError(409, 'ACCOUNT_CONFLICT', 'La cuenta se creó a la vez; reintenta');
   }
 
   const id = userId.toHexString();

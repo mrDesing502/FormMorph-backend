@@ -44,19 +44,26 @@ export async function listResponses(
   return { items: page.items.map(toView), nextCursor: page.nextCursor };
 }
 
-async function decryptSensitive(
-  orgId: string,
-  sealed: FormResponse['sensitive'],
-): Promise<Record<string, unknown>> {
-  // `_bi` (blind index) es el único valor que no es un cifrado.
-  const entries = Object.entries(sealed).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string',
-  );
-  if (entries.length === 0) return {};
+type Sealed = FormResponse['sensitive'];
+
+// `_bi` (blind index) es el único valor que no es un cifrado.
+const ciphertexts = (sealed: Sealed) =>
+  Object.entries(sealed).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+
+/** Carga la clave de la org una vez y devuelve cómo descifrar `sensitive`. No audita. */
+export async function sensitiveOpener(orgId: string) {
   const org = await getOrg(new ObjectId(orgId));
   if (!org) throw responseNotFound();
   const dek = getOrgDek(org);
-  return Object.fromEntries(entries.map(([key, payload]) => [key, decryptValue(dek, payload)]));
+  return (sealed: Sealed): Record<string, unknown> =>
+    Object.fromEntries(
+      ciphertexts(sealed).map(([key, payload]) => [key, decryptValue(dek, payload)]),
+    );
+}
+
+async function decryptSensitive(orgId: string, sealed: Sealed): Promise<Record<string, unknown>> {
+  if (ciphertexts(sealed).length === 0) return {};
+  return (await sensitiveOpener(orgId))(sealed);
 }
 
 export interface Actor {

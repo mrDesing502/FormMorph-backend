@@ -1,4 +1,4 @@
-import { MongoClient, type Db } from 'mongodb';
+import { MongoClient, MongoServerError, type Db } from 'mongodb';
 import { env } from '../config/env.js';
 
 interface MongoCache {
@@ -9,6 +9,10 @@ interface MongoCache {
 // En globalThis para reutilizar la conexión entre invocaciones de la Function.
 const globalForMongo = globalThis as typeof globalThis & { formmorphMongo?: MongoCache };
 const cache: MongoCache = (globalForMongo.formmorphMongo ??= {});
+
+/** Violación de un índice único (E11000). */
+export const isDuplicateKeyError = (error: unknown): boolean =>
+  error instanceof MongoServerError && error.code === 11000;
 
 export async function getDb(): Promise<Db> {
   cache.client ??= new MongoClient(cache.uriOverride ?? env.MONGODB_URI, {

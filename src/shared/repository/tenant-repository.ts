@@ -4,6 +4,7 @@ import {
   type DeleteResult,
   type Document,
   type Filter,
+  type FindCursor,
   type FindOptions,
   type OptionalUnlessRequiredId,
   type UpdateFilter,
@@ -75,6 +76,16 @@ export class TenantRepository<T extends Document> {
     return collection.findOne(this.scope(orgId, filter), options);
   }
 
+  /** Para recorrer muchos documentos por lotes, sin cargarlos todos en memoria. */
+  async cursor(
+    orgId: OrgId,
+    filter: Filter<T>,
+    options?: FindOptions,
+  ): Promise<FindCursor<WithId<T>>> {
+    const collection = await this.collection();
+    return collection.find(this.scope(orgId, filter), options);
+  }
+
   /** Cuenta en la base, sin traer documentos. */
   async count(orgId: OrgId, filter: Filter<T> = {}): Promise<number> {
     const collection = await this.collection();
@@ -86,6 +97,16 @@ export class TenantRepository<T extends Document> {
     const collection = await this.collection();
     const { insertedId } = await collection.insertOne(scoped);
     return { ...scoped, _id: insertedId } as unknown as WithId<T>;
+  }
+
+  /** Inserta un lote; devuelve cuántos documentos entraron. */
+  async insertMany(orgId: OrgId, documents: Omit<T, 'orgId'>[]): Promise<number> {
+    const owner = toOrgId(orgId);
+    const scoped = documents.map(
+      (document) => ({ ...document, orgId: owner }) as unknown as OptionalUnlessRequiredId<T>,
+    );
+    const collection = await this.collection();
+    return (await collection.insertMany(scoped)).insertedCount;
   }
 
   async updateOne(orgId: OrgId, filter: Filter<T>, update: UpdateFilter<T>): Promise<UpdateResult<T>> {

@@ -13,6 +13,7 @@ Object.assign(process.env, {
   KEK_PREVIOUS: '',
   BLIND_INDEX_KEY: fakeKey(2),
   CORS_ORIGINS: 'http://localhost:5173',
+  APP_URL: 'http://localhost:5173',
   UPSTASH_REDIS_REST_URL: '',
   UPSTASH_REDIS_REST_TOKEN: '',
 });

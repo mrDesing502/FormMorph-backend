@@ -3,6 +3,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { orgsRouter } from './modules/orgs/routes.js';
+import { platformRouter } from './modules/platform/routes.js';
 import { getDb } from './shared/db.js';
 import { logger } from './shared/logger.js';
 import { errorHandler, notFoundHandler } from './shared/middlewares/error-handler.js';
@@ -26,6 +27,7 @@ export function createApp(): Express {
   });
 
   app.use('/v1', orgsRouter());
+  app.use('/v1/platform', platformRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -1,4 +1,4 @@
-import type { Collection } from 'mongodb';
+import { ObjectId, type Collection, type Filter, type WithId } from 'mongodb';
 import { getDb } from '../../shared/db.js';
 import type { OrgRequestInput } from './schemas.js';
 
@@ -13,6 +13,7 @@ export interface Org extends OrgRequestInput {
   status: OrgStatus;
   limits: OrgLimits;
   createdAt: Date;
+  rejectionReason?: string;
 }
 
 // `orgs` es la propia organización: no va por `TenantRepository`.
@@ -30,4 +31,49 @@ export async function insertOrg(org: Org): Promise<string> {
   const orgs = await collection();
   const { insertedId } = await orgs.insertOne({ ...org });
   return insertedId.toHexString();
+}
+
+/** Orden por `_id` descendente. Devuelve hasta `limit` documentos anteriores a `cursor`. */
+export async function listOrgs(
+  status: OrgStatus | undefined,
+  cursor: string | undefined,
+  limit: number,
+): Promise<WithId<Org>[]> {
+  const filter: Filter<Org> = {
+    ...(status === undefined ? {} : { status }),
+    ...(cursor === undefined ? {} : { _id: { $lt: new ObjectId(cursor) } }),
+  };
+  const orgs = await collection();
+  return orgs.find(filter).sort({ _id: -1 }).limit(limit).toArray();
+}
+
+export async function orgExists(id: ObjectId): Promise<boolean> {
+  const orgs = await collection();
+  return (await orgs.findOne({ _id: id }, { projection: { _id: 1 } })) !== null;
+}
+
+/** Cambio atómico: `null` si no existe o ya no está en `from`. */
+export async function transitionOrg(
+  id: ObjectId,
+  from: OrgStatus,
+  to: OrgStatus,
+  extra: Pick<Org, 'rejectionReason'> = {},
+): Promise<WithId<Org> | null> {
+  const orgs = await collection();
+  return orgs.findOneAndUpdate(
+    { _id: id, status: from },
+    { $set: { ...extra, status: to } },
+    { returnDocument: 'after' },
+  );
+}
+
+export async function updateOrgLimits(
+  id: ObjectId,
+  limits: Partial<OrgLimits>,
+): Promise<WithId<Org> | null> {
+  const orgs = await collection();
+  const set = Object.fromEntries(
+    Object.entries(limits).map(([key, value]) => [`limits.${key}`, value]),
+  );
+  return orgs.findOneAndUpdate({ _id: id }, { $set: set }, { returnDocument: 'after' });
 }

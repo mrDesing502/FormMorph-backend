@@ -105,7 +105,7 @@ igual filtra; `insertOne` sobrescribe un `orgId` que venga en el documento.
 **Tests:** se crea en `pending`; un `contactEmail` duplicado mientras la anterior sigue pending → 409; los campos
 inválidos → 400 con `details`.
 
-### - [ ] Tarea 2.4: Superadmin: seed, login con TOTP y bandeja de aprobación
+### - [x] Tarea 2.4: Superadmin: seed, login con TOTP y bandeja de aprobación
 **Files:** `scripts/seed-superadmin.ts`, `src/modules/platform/{routes,controller,service,repository,schemas}.ts`,
 `src/modules/invites/{service,repository}.ts`, `tests/platform/approval.test.ts`
 **Interfaces (produce):** `createInvite(orgId, role, createdBy): Promise<{ url, expiresAt }>`. El token es de 32 B en
@@ -329,3 +329,14 @@ se completa sin errores. Anotar la URL.
   - Pendiente para la 8.2: configurar `trust proxy` en Express; sin eso, en Vercel `req.ip` es la del proxy y el
     límite sería compartido por todos.
   - Siguiente: Tarea 2.4.
+- 2026-12-21: Tarea 2.4 lista (superadmin: seed, login con TOTP y aprobación, rama `feat/platform-approval`). Decisiones:
+  - `totpSecret` en claro en `platform_users`: pendiente cifrarlo en la 3.1 (hay un TODO en `platform/service.ts`).
+  - Login: cualquier fallo → 401 `INVALID_CREDENTIALS`; rate limit de 5 por minuto por IP + email; TOTP con ventana ±1.
+  - Transición no permitida → 409 `INVALID_ORG_STATUS`; si falla la invitación al aprobar, la org vuelve a `pending`.
+  - `APP_URL`: defecto `http://localhost:5173`, obligatoria en producción; link `${APP_URL}/invites/<token>`.
+  - `audit_log` en `src/modules/audit/` (la 4.3 lo amplía); guarda solo ids y acción, no el motivo de rechazo.
+  - Las consultas de la colección `orgs` (así se llama, no `organizations` como en el spec) siguen en `orgs/repository.ts`.
+  - El seed exige contraseña de 12 caracteres o más.
+  - Pendientes: no se puede regenerar la invitación del owner si vence (72 h); un código TOTP puede reutilizarse dentro
+    de su ventana; índice único `platform_users { email }` para la 5.1.
+  - Siguiente: Tarea 2.5.

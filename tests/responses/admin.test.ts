@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { backfillBlindIndexes } from '../../src/modules/responses/backfill.js';
 import { purgeExpired } from '../../src/modules/responses/service.js';
 import { env } from '../../src/config/env.js';
 import { blindIndex } from '../../src/shared/crypto/blind-index.js';
@@ -42,6 +43,13 @@ const fields = [
   field('phone2', 'phone', { sensitive: true }),
 ];
 
+/** Como los crea el editor: correo y teléfono sin marcar como dato sensible. */
+const plainFields = [
+  field('name', 'short_text'),
+  field('email', 'email'),
+  field('phone', 'phone'),
+];
+
 async function setupOrg() {
   const orgId = await insertOrg();
   await (
@@ -59,7 +67,7 @@ async function setupOrg() {
   const editor = await member('editor');
   const viewer = await member('viewer');
 
-  const form = async () => {
+  const form = async (formFields: object[] = fields) => {
     const created = await request(app)
       .post('/v1/forms')
       .set(owner.headers)
@@ -69,7 +77,7 @@ async function setupOrg() {
       await request(app)
         .put(`/v1/forms/${id}/draft`)
         .set(owner.headers)
-        .send({ fields, settings: { consentText: 'Acepto' } })
+        .send({ fields: formFields, settings: { consentText: 'Acepto' } })
         .expect(200);
       await request(app).post(`/v1/forms/${id}/publish`).set(owner.headers).expect(201);
     };
@@ -285,6 +293,34 @@ describe('POST /v1/responses/erase', () => {
     expect(await remaining()).toEqual([]);
   });
 
+  it('borra también por email o teléfono de preguntas no sensibles, sin tocar otra org', async () => {
+    const a = await setupOrg();
+    const b = await setupOrg();
+    const plain = await a.form(plainFields);
+    const sealed = await a.form();
+    await plain.submit();
+    await sealed.submit();
+    await plain.submit({ email: 'uno@example.com', phone: '3333-2222' });
+    const other = await plain.submit({ email: 'otro@example.com', phone: '4444-0000' });
+    const otherOrg = await (await b.form(plainFields)).submit();
+    const erase = (body: object) =>
+      request(a.app).post('/v1/responses/erase').set(a.owner.headers).send(body);
+
+    expect((await erase({ email: ' ANA.Lopez@example.com' })).body).toEqual({ deleted: 2 });
+    expect((await erase({ phone: '+502 3333 2222' })).body).toEqual({ deleted: 1 });
+    expect(await remaining()).toEqual([other, otherOrg].sort());
+  });
+
+  it('una respuesta sin datos sensibles no muestra el índice al revelarla', async () => {
+    const org = await setupOrg();
+    const id = await (await org.form(plainFields)).submit();
+    const res = await request(org.app)
+      .get(`/v1/responses/${id}?reveal=true`)
+      .set(org.owner.headers);
+    expect((res.body as Item).sensitive).toEqual({});
+    expect(JSON.stringify(res.body)).not.toContain('_bi');
+  });
+
   it('solo owner; sin email ni teléfono → 400', async () => {
     const org = await setupOrg();
     await (await org.form()).submit();
@@ -303,6 +339,59 @@ describe('POST /v1/responses/erase', () => {
         .expect(400);
     }
     expect(await remaining()).toHaveLength(1);
+  });
+});
+
+describe('backfillBlindIndexes', () => {
+  const setIndex = async (id: string, update: object) =>
+    (await responses()).updateOne({ _id: new ObjectId(id) }, update);
+  const indexOf = async (id: string) => {
+    const doc = await (await responses()).findOne({ _id: new ObjectId(id) });
+    return (doc?.['sensitive'] as Record<string, unknown>)['_bi'];
+  };
+
+  it('indexa lo guardado antes, sensible o no, y repetirlo no cambia nada', async () => {
+    const a = await setupOrg();
+    const b = await setupOrg();
+    const plain = await (await a.form(plainFields)).submit();
+    const sealed = await (await a.form()).submit({ email2: 'tutor@example.com' });
+    const otherOrg = await (await b.form(plainFields)).submit();
+    const expected = await Promise.all([plain, sealed, otherOrg].map(indexOf));
+    // Así quedaban: sin índice, o con uno solo y como string.
+    await setIndex(plain, { $set: { sensitive: {} } });
+    await setIndex(otherOrg, { $set: { sensitive: {} } });
+    await setIndex(sealed, {
+      $set: { 'sensitive._bi': { email: blindIndex(a.orgId, 'email', EMAIL) } },
+    });
+
+    expect(await backfillBlindIndexes()).toEqual({ scanned: 3, updated: 3 });
+    expect(await Promise.all([plain, sealed, otherOrg].map(indexOf))).toEqual(expected);
+    expect(await backfillBlindIndexes()).toEqual({ scanned: 3, updated: 0 });
+
+    const res = await request(a.app)
+      .post('/v1/responses/erase')
+      .set(a.owner.headers)
+      .send({ email: EMAIL });
+    expect(res.body).toEqual({ deleted: 2 });
+    expect(await remaining()).toEqual([otherOrg]);
+  });
+
+  it('conserva los índices que ya había y no toca el resto del documento', async () => {
+    const org = await setupOrg();
+    const id = await (await org.form(plainFields)).submit();
+    await setIndex(id, { $set: { 'sensitive._bi': { email: ['previo'] } } });
+    const before = await (await responses()).findOne({ _id: new ObjectId(id) });
+    await backfillBlindIndexes();
+    const after = await (await responses()).findOne({ _id: new ObjectId(id) });
+    expect(after).toEqual({
+      ...before,
+      sensitive: {
+        _bi: {
+          email: ['previo', blindIndex(org.orgId, 'email', EMAIL)],
+          phone: [blindIndex(org.orgId, 'phone', PHONE)],
+        },
+      },
+    });
   });
 });
 

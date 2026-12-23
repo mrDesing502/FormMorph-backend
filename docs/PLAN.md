@@ -571,3 +571,11 @@ se completa sin errores. Anotar la URL.
   - Riesgo residual: el token de invitación va en la ruta y los logs de peticiones de Vercel pueden guardarla.
     Limitar quién accede a esos logs. No verificado en el despliegue.
   - `Retry-After` (todo `/v1`) y `Content-Disposition` (menos `/v1/public`) visibles por CORS (`exposedHeaders`).
+- 2026-12-22: Derecho al olvido corregido en `fix/erase-plain-contacts`. `_bi` solo indexaba los campos sensibles, así que
+  `erase` no encontraba emails ni teléfonos de preguntas sin marcar (el valor por defecto del editor). Decisiones:
+  - `_bi` cubre todo campo `email` y `phone` (`responses/blind-indexes.ts`), también en formularios anónimos.
+  - Un teléfono no sensible sin dígitos se sigue aceptando, pero no se indexa: no se puede buscar.
+  - Migración `npm run db:backfill-contacts`: completa las respuestas anteriores, incluido el segundo email o teléfono
+    sensible. Se puede repetir y conserva los índices previos. Descifra en memoria con la KEK, sin mostrar ni guardar valores.
+  - **Pendiente al desplegar:** publicar primero el código y después correr la migración con el `BLIND_INDEX_KEY` y la KEK de
+    producción. Hasta entonces, `erase` no encuentra las respuestas antiguas de preguntas sin marcar.

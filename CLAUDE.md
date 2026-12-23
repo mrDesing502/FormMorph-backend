@@ -37,6 +37,7 @@ npm run lint
 npm run check          # typecheck + lint + tests + build (igual que CI)
 npx vitest run --reporter=dot | tail -5
 npm run db:indexes     # crea los índices en la base de MONGODB_URI
+npm run db:backfill-contacts  # indexa emails y teléfonos ya guardados (repetible)
 npm run seed:superadmin
 npm run seed:templates
 vercel deploy          # preview  (--prod solo si el usuario lo pide)

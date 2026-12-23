@@ -132,3 +132,9 @@ export async function findOrgsWithRetention(): Promise<{ _id: ObjectId; retentio
     retentionDays === undefined ? [] : [{ _id, retentionDays }],
   );
 }
+
+export async function findOrgIds(): Promise<ObjectId[]> {
+  const orgs = await collection();
+  const found = await orgs.find({}, { projection: { _id: 1 } }).toArray();
+  return found.map(({ _id }) => _id);
+}

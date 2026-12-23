@@ -184,6 +184,12 @@ describe('envío público', () => {
     expect(res.body.error.details?.[0]?.fieldKey).toBe('phone');
   });
 
+  it('teléfono no sensible sin dígitos: se acepta y no se indexa', async () => {
+    const form = await publishForm([field('phone', 'phone')]);
+    expect((await submit(form, { answers: { phone: 'abc' } })).status).toBe(201);
+    expect((await stored())[0]).toMatchObject({ answers: { phone: 'abc' }, sensitive: {} });
+  });
+
   const twoOfEach = [
     ...sensitiveFields,
     field('email2', 'email', { sensitive: true }),

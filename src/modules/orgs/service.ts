@@ -9,6 +9,7 @@ import {
   findOrgNames,
   findOrgStatus,
   findOrgView,
+  findOrgIds,
   findOrgsWithRetention,
   insertOrg,
   setRetentionDays,
@@ -59,6 +60,9 @@ export async function getOrgLimits(orgId: ObjectId): Promise<OrgLimits> {
 export const getOrg = (id: ObjectId) => findOrg(id);
 
 export const getOrgsWithRetention = () => findOrgsWithRetention();
+
+/** Solo para migraciones. */
+export const getOrgIds = () => findOrgIds();
 
 /** Nombres en el mismo orden que `orgIds`. */
 export async function getOrgNames(orgIds: ObjectId[]): Promise<{ id: string; name: string }[]> {

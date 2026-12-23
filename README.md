@@ -177,6 +177,7 @@ FormMorph-backend/
 │   └── superpowers/specs/          # Diseño del backend
 ├── scripts/
 │   ├── db-indexes.ts               # npm run db:indexes
+│   ├── backfill-blind-indexes.ts   # npm run db:backfill-contacts
 │   ├── seed-superadmin.ts          # npm run seed:superadmin
 │   ├── seed-templates.ts           # npm run seed:templates
 │   ├── seed-responses.ts           # npm run seed:responses (datos falsos)
@@ -456,6 +457,7 @@ Ejemplo de conexión desde un cliente compatible con HTTP:
 | `npm test`                                                             | Pruebas con Vitest.                                |
 | `npm run check`                                                        | Typecheck, lint, pruebas y build.                  |
 | `npm run db:indexes`                                                   | Crea los índices en la base de `MONGODB_URI`.      |
+| `npm run db:backfill-contacts`                                         | Indexa los emails y teléfonos ya guardados.        |
 | `npm run seed:superadmin`                                              | Crea el primer superadmin.                         |
 | `npm run seed:templates`                                               | Crea o actualiza las plantillas globales.          |
 | `npm run seed:responses -- --orgId <id> --formId <id> [--count 10000]` | Genera respuestas falsas (no corre en producción). |

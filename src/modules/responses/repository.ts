@@ -1,4 +1,4 @@
-import type { Filter, ObjectId, WithId } from 'mongodb';
+import type { Filter, FindCursor, ObjectId, WithId } from 'mongodb';
 import type { BlindIndexKind } from '../../shared/crypto/blind-index.js';
 import {
   TenantRepository,
@@ -24,7 +24,7 @@ export interface FormResponse {
   formId: ObjectId;
   version: number;
   answers: Record<string, unknown>;
-  /** Cifrado por `fieldKey`; `_bi` son los blind index. */
+  /** Cifrado por `fieldKey`; `_bi` son los blind index de todo email y teléfono, sensible o no. */
   sensitive: Record<string, string | BlindIndexes>;
   consent: Consent | null;
   fingerprintHash?: string;
@@ -90,6 +90,25 @@ export function pageResponses(
 
 export const findResponse = (orgId: OrgId, id: ObjectId): Promise<WithId<FormResponse> | null> =>
   responses.findOne(orgId, { _id: id });
+
+export const versionResponsesCursor = (
+  orgId: OrgId,
+  formId: ObjectId,
+  version: number,
+): Promise<FindCursor<WithId<FormResponse>>> =>
+  responses.cursor(
+    orgId,
+    { formId, version },
+    { projection: { answers: 1, sensitive: 1 }, batchSize: 500 },
+  );
+
+export async function setBlindIndexes(
+  orgId: OrgId,
+  id: ObjectId,
+  indexes: BlindIndexes,
+): Promise<void> {
+  await responses.updateOne(orgId, { _id: id }, { $set: { 'sensitive._bi': indexes } });
+}
 
 /** Borra las respuestas que coincidan con cualquiera de los blind index, en todos los formularios. */
 export async function deleteByBlindIndex(

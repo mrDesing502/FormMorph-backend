@@ -104,6 +104,10 @@ export async function hasSensitiveVersion(orgId: OrgId, formId: ObjectId): Promi
   return (await versions.findOne(orgId, filter, { projection: { _id: 1 } })) !== null;
 }
 
+/** Versiones con alguna pregunta de email o teléfono. */
+export const findContactVersions = (orgId: OrgId): Promise<WithId<FormVersion>[]> =>
+  versions.find(orgId, { 'fields.type': { $in: ['email', 'phone'] } });
+
 export const pageVersions = (
   orgId: OrgId,
   formId: ObjectId,

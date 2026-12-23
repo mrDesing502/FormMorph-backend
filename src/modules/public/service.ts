@@ -1,5 +1,5 @@
 import { ObjectId, type WithId } from 'mongodb';
-import { blindIndex, fingerprint, type BlindIndexKind } from '../../shared/crypto/blind-index.js';
+import { fingerprint } from '../../shared/crypto/blind-index.js';
 import { encryptValue, getOrgDek } from '../../shared/crypto/envelope.js';
 import { monthStart } from '../../shared/dates.js';
 import { AppError, badRequest, gone, notFound } from '../../shared/errors.js';
@@ -7,6 +7,7 @@ import type { FieldDef } from '../forms/field-types.js';
 import { findFormBySlug, findVersion, type Form } from '../forms/repository.js';
 import { getOrg } from '../orgs/service.js';
 import type { Org } from '../orgs/repository.js';
+import { contactIndexes, isIndexablePhone } from '../responses/blind-indexes.js';
 import {
   countFormResponses,
   countResponsesSince,
@@ -73,32 +74,26 @@ export async function getPublicForm(slug: string) {
   };
 }
 
-/** Cifra los valores y calcula los blind index de todos los campos `email` y `phone`. */
+/** Cifra los valores sensibles y añade los blind index de todos los `email` y `phone`. */
 function seal(
   org: WithId<Org>,
   fields: FieldDef[],
-  values: Record<string, unknown>,
+  { answers, sensitive }: Record<'answers' | 'sensitive', Record<string, unknown>>,
 ): FormResponse['sensitive'] {
-  const present = fields.filter((field) => Object.hasOwn(values, field.fieldKey));
-  if (present.length === 0) return {};
-
-  const indexes: Partial<Record<BlindIndexKind, string[]>> = {};
+  const present = fields.filter((field) => Object.hasOwn(sensitive, field.fieldKey));
   for (const { fieldKey, type } of present) {
-    if (type !== 'email' && type !== 'phone') continue;
-    const value = String(values[fieldKey]);
-    if (type === 'phone' && !/\d/.test(value)) {
+    if (type === 'phone' && !isIndexablePhone(sensitive[fieldKey])) {
       throw invalidAnswers([{ fieldKey, code: 'INVALID', message: 'Valor inválido' }]);
     }
-    const index = blindIndex(org._id, type, value);
-    const list = (indexes[type] ??= []);
-    if (!list.includes(index)) list.push(index);
   }
 
-  const dek = getOrgDek(org);
-  const sealed: FormResponse['sensitive'] = Object.fromEntries(
-    present.map(({ fieldKey }) => [fieldKey, encryptValue(dek, values[fieldKey])]),
-  );
-  if (Object.keys(indexes).length > 0) sealed['_bi'] = indexes;
+  const sealed: FormResponse['sensitive'] = {};
+  if (present.length > 0) {
+    const dek = getOrgDek(org);
+    for (const { fieldKey } of present) sealed[fieldKey] = encryptValue(dek, sensitive[fieldKey]);
+  }
+  const indexes = contactIndexes(org._id, fields, { ...answers, ...sensitive });
+  if (indexes) sealed['_bi'] = indexes;
   return sealed;
 }
 
@@ -118,7 +113,7 @@ export async function submitResponse(slug: string, input: SubmitInput, client: C
 
   const result = validateSubmission(version, input.answers);
   if (!result.ok) throw invalidAnswers(result.errors);
-  const sensitive = seal(org, version.fields, result.sensitive);
+  const sensitive = seal(org, version.fields, result);
 
   // Va después de validar para que el bot no distinga esta respuesta de una real.
   const { website } = input;

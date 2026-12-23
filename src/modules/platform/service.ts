@@ -1,6 +1,7 @@
 import { ObjectId, type WithId } from 'mongodb';
 import { Secret, TOTP } from 'otpauth';
 import { z } from 'zod';
+import { env } from '../../config/env.js';
 import { signAccessToken } from '../../shared/auth/jwt.js';
 import { generateOrgDek, openWithKek, sealWithKek } from '../../shared/crypto/envelope.js';
 import { hashPassword, verifyPassword } from '../../shared/crypto/password.js';
@@ -57,8 +58,9 @@ export async function login({ email, password, totp }: LoginInput): Promise<{ to
   const totpOk =
     user !== null &&
     passwordOk &&
-    totp !== undefined &&
-    totpFor(email, totpSecretOf(user)).validate({ token: totp, window: 1 }) !== null;
+    (env.PLATFORM_TOTP === 'off' ||
+      (totp !== undefined &&
+        totpFor(email, totpSecretOf(user)).validate({ token: totp, window: 1 }) !== null));
 
   // Un solo error para no revelar qué dato falló.
   if (!user || !totpOk) {

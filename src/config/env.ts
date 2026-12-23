@@ -26,6 +26,8 @@ const envSchema = z.object({
   ),
   // URL del frontend: base de los links de invitación.
   APP_URL: z.preprocess(emptyToUndefined, z.url({ protocol: /^https?$/ }).optional()),
+  // Segundo factor del superadmin. `off` solo para demos: basta la contraseña.
+  PLATFORM_TOTP: z.preprocess(emptyToUndefined, z.enum(['on', 'off']).default('on')),
   UPSTASH_REDIS_REST_URL: z.preprocess(emptyToUndefined, z.url().optional()),
   UPSTASH_REDIS_REST_TOKEN: z.preprocess(emptyToUndefined, z.string().optional()),
 })

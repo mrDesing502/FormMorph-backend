@@ -126,7 +126,7 @@ npm run seed:superadmin   # primer superadmin; muestra el URI otpauth una sola v
 npm run seed:templates    # 4 plantillas globales por industria
 ```
 
-El URI `otpauth` se añade a una app autenticadora: el superadmin necesita el código TOTP para iniciar sesión. Para las pruebas no hay que configurar nada: usan `mongodb-memory-server`.
+El URI `otpauth` se añade a una app autenticadora: el superadmin necesita el código TOTP para iniciar sesión, salvo con `PLATFORM_TOTP=off` (solo para demos). Para las pruebas no hay que configurar nada: usan `mongodb-memory-server`.
 
 ## 6. Ejecutar el proyecto
 

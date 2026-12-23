@@ -4,6 +4,7 @@ import { TOTP, URI } from 'otpauth';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import { env } from '../../src/config/env.js';
 import { createInvite } from '../../src/modules/invites/service.js';
 import { createSuperadmin } from '../../src/modules/platform/service.js';
 import { signAccessToken } from '../../src/shared/auth/jwt.js';
@@ -86,6 +87,18 @@ describe('seed del superadmin', () => {
 });
 
 describe('POST /v1/platform/auth/login', () => {
+  it('con PLATFORM_TOTP=off basta la contraseña, pero sigue siendo obligatoria', async () => {
+    await seedAdmin();
+    env.PLATFORM_TOTP = 'off';
+    try {
+      expect((await login({ email: EMAIL, password: PASSWORD })).status).toBe(200);
+      expect((await login({ email: EMAIL, password: 'incorrecta' })).status).toBe(401);
+    } finally {
+      env.PLATFORM_TOTP = 'on';
+    }
+    expect((await login({ email: EMAIL, password: PASSWORD })).status).toBe(401);
+  });
+
   it('con contraseña y TOTP correctos devuelve un token que sirve', async () => {
     const totp = await seedAdmin();
     const res = await login({ email: ' ADMIN@example.com', password: PASSWORD, totp: totp.generate() });

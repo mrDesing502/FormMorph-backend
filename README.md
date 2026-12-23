@@ -8,11 +8,12 @@ Backend de **FormMorph**, una plataforma **multi-organización** para construir 
 
 > **Repositorios del proyecto**
 >
-> | Repositorio             | Descripción                                                         | Enlace                                           |
-> | ----------------------- | ------------------------------------------------------------------- | ------------------------------------------------ |
-> | **Backend** (este repo) | API Express, servidor MCP, scripts de índices y semillas, y pruebas | https://github.com/mrDesing502/FormMorph-backend |
+> | Repositorio             | Descripción                                                         | Enlace                                            |
+> | ----------------------- | ------------------------------------------------------------------- | ------------------------------------------------- |
+> | **Backend** (este repo) | API Express, servidor MCP, scripts de índices y semillas, y pruebas | https://github.com/mrDesing502/FormMorph-backend  |
+> | **Frontend**            | Aplicación web en React: paneles y formulario público               | https://github.com/mrDesing502/FormMorph-frontend |
 >
-> El frontend es un proyecto aparte y no forma parte de este repositorio.
+> **Abrir la aplicación:** https://formmorph.vercel.app
 
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)
